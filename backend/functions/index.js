@@ -221,7 +221,7 @@ Rules:
   * a DHA e-certificate with "Barcode Number" and "PIN" for online verification.
   A clinic or hospital's own stamp, signature or logo ALONE, with nothing from the list above, is NOT attestation. Always copy any verification link into verification_url.`;
 
-async function callClaude(base64, mediaType) {
+async function callClaude(base64, mediaType, prompt = PROMPT, maxTokens = 6000) {
   const block = mediaType === "application/pdf"
     ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: base64 } }
     : { type: "image", source: { type: "base64", media_type: mediaType, data: base64 } };
@@ -235,8 +235,8 @@ async function callClaude(base64, mediaType) {
     },
     body: JSON.stringify({
       model: CLAUDE_MODEL,
-      max_tokens: 6000,
-      messages: [{ role: "user", content: [block, { type: "text", text: PROMPT }] }],
+      max_tokens: maxTokens,
+      messages: [{ role: "user", content: [block, { type: "text", text: prompt }] }],
     }),
   });
   if (!res.ok) {
@@ -380,6 +380,211 @@ function runChecks(x, subject, dup, official, attested, vlink) {
   return { verdict, flags };
 }
 
+// ---------- Medical reports (no attestation rule; AI explains the report for HR) ----------
+const MEDICAL_PROMPT = `You help an HR department in the United Arab Emirates understand and check a MEDICAL REPORT
+(e.g. a doctor's medical report, discharge summary, lab or radiology report, referral, fitness note) submitted by an employee.
+The HR staff are not medical people: explain everything in very simple ENGLISH words (English only, even if the report is in Arabic). Do not give medical advice.
+
+Reply with ONLY one JSON object, no other text, with exactly these keys:
+{
+  "is_medical_document": boolean,
+  "document_type": "MEDICAL_REPORT" | "DISCHARGE_SUMMARY" | "LAB_RESULT" | "RADIOLOGY_REPORT" | "PRESCRIPTION" | "REFERRAL" | "FITNESS_NOTE" | "SICK_LEAVE" | "OTHER",
+  "issuing_authority": "DHA" | "DOH" | "MOHAP" | "EHS" | "SHA" | "OTHER_UAE" | "NON_UAE" | "UNKNOWN",
+  "emirate": string,
+  "country": string,
+  "reference_number": string,            // report / visit / MRN / file number as printed, "" if none
+  "facility_name": string,
+  "facility_type": "GOVERNMENT_HOSPITAL" | "PRIVATE_HOSPITAL" | "GOVERNMENT_CLINIC" | "PRIVATE_CLINIC" | "UNKNOWN",
+  "facility_is_major": boolean,          // true only for a large, well-known, recognised hospital (e.g. a main government / SEHA / DHA / EHS hospital, or a major private hospital group)
+  "facility_reason": string,             // one short sentence: why you classified the facility this way (letterhead, name, group, size)
+  "doctor_name": string,
+  "doctor_title_as_printed": string,     // exactly as printed, e.g. "Consultant Orthopaedic Surgeon", "استشاري", "Specialist", "GP"
+  "doctor_level": "CONSULTANT" | "SPECIALIST" | "GENERAL_PRACTITIONER" | "RESIDENT" | "UNKNOWN",
+  "doctor_specialty": string,            // e.g. "Orthopaedics", "" if not shown
+  "doctor_license": string,              // license / registration number if printed, else ""
+  "patient_name": string,
+  "patient_name_english": string,
+  "patient_id": string,
+  "report_date": "YYYY-MM-DD" | "",
+  "visit_date": "YYYY-MM-DD" | "",
+  "diagnosis_as_written": string,        // copy the diagnosis exactly as written
+  "icd_codes": [string],
+  "diagnosis_simple_en": string,         // the diagnosis in plain English a non-medical person understands
+  "summary_en": string,                  // 3 to 5 short, simple English sentences: what happened, what was found, what the doctor recommends
+  "medical_terms": [ { "term": string, "meaning_en": string } ],   // up to 12 medical words or abbreviations from the report, explained simply in English
+  "rest_recommended_days": number | null,
+  "rest_from": "YYYY-MM-DD" | "",
+  "rest_to": "YYYY-MM-DD" | "",
+  "fit_for_work": "YES" | "NO" | "WITH_RESTRICTIONS" | "NOT_STATED",
+  "work_restrictions": string,           // e.g. "no lifting over 5 kg for 2 weeks", "" if none
+  "follow_up": string,                   // follow-up visit or treatment, "" if none
+  "seriousness": "MINOR" | "MODERATE" | "SERIOUS" | "UNCLEAR",
+  "seriousness_reason": string,          // one short plain sentence
+  "has_letterhead": boolean,
+  "has_stamp_or_seal": boolean,
+  "has_signature": boolean,
+  "has_qr_code": boolean,
+  "verification_url": string,            // any web address printed for checking the report online, "" if none
+  "image_quality": "good" | "poor" | "unreadable",
+  "consistency_issues": [string],        // medical things that do not fit together (e.g. a minor diagnosis with an unusually long rest period, dates in the wrong order, treatment that does not match the diagnosis)
+  "tampering_signs": [ { "severity": "high" | "medium" | "low", "description": string } ],
+  "hr_points": [string]                  // up to 5 short points HR should notice
+}
+
+Rules:
+- UAE documents write dates as DD/MM/YYYY. Convert to YYYY-MM-DD.
+- facility_type: use the letterhead and the facility name. GOVERNMENT_HOSPITAL = a public hospital (e.g. SEHA / PureHealth hospitals in Abu Dhabi, DHA hospitals such as Rashid or Dubai Hospital, EHS / MOHAP hospitals). PRIVATE_HOSPITAL = a private hospital. GOVERNMENT_CLINIC = a public primary health care centre. PRIVATE_CLINIC = a private clinic, polyclinic or small medical centre. If you are not sure, use UNKNOWN and say why in facility_reason.
+- doctor_level: decide ONLY from the title printed on the report (Consultant / استشاري = CONSULTANT; Specialist / أخصائي = SPECIALIST; GP / General Practitioner / طبيب عام = GENERAL_PRACTITIONER; Resident / مقيم = RESIDENT). If no title is printed, use UNKNOWN. Do not guess from the name.
+- Look for signs of editing exactly as a document examiner would: different fonts or sizes in names, dates or numbers; misaligned or overwritten text; white boxes behind text; pasted logos or stamps; a template with blank fields; Arabic and English parts that disagree. Only report what you can see. Normal photo blur, glare or folds are not tampering.
+- If the file is not a medical document at all, set is_medical_document to false.`;
+
+function runMedicalChecks(x, subject, vlink) {
+  const flags = [];
+  const red = (code, msg) => flags.push({ level: "red", code, message: msg });
+  const amber = (code, msg) => flags.push({ level: "amber", code, message: msg });
+  const green = (code, msg) => flags.push({ level: "green", code, message: msg });
+
+  if (vlink) {
+    const c = vlink.check || {};
+    if (vlink.official && c.status === "verified") green("OFFICIAL_LINK_VERIFIED", `Checked automatically on ${vlink.host}: the official page shows this report.`);
+    else if (vlink.official && (c.status === "not_found" || c.status === "no_match")) amber("OFFICIAL_LINK_CHECK", `The official link on ${vlink.host} did not confirm this report. Open it and compare.`);
+    else if (vlink.official) green("OFFICIAL_LINK", `Has an official verification link (${vlink.host}). Open it to confirm.`);
+    else amber("UNOFFICIAL_LINK", `The verification link points to ${vlink.host}, which is not a UAE government site. Check it carefully.`);
+  }
+
+  if (!x.is_medical_document) red("NOT_MEDICAL", "The file is not a medical report.");
+  if (x.image_quality === "unreadable") amber("UNREADABLE", "The report is unreadable — ask the employee for a clearer copy.");
+  if (x.issuing_authority === "NON_UAE") amber("NON_UAE", "Issued outside the UAE — may need attestation before it is accepted.");
+  if (x.facility_type === "UNKNOWN" || !cleanStr(x.facility_name, 10)) amber("UNKNOWN_FACILITY", "The hospital or clinic could not be identified.");
+  if (!x.has_stamp_or_seal && !x.has_signature) amber("NO_STAMP_SIGN", "No stamp and no doctor's signature visible.");
+  else if (!x.has_signature) amber("NO_SIGNATURE", "No doctor's signature visible.");
+  if (!cleanStr(x.doctor_name, 10)) amber("NO_DOCTOR", "No doctor's name on the report.");
+
+  const today = dubaiToday();
+  const rd = parseISO(x.report_date);
+  if (rd && rd > today + DAY) red("FUTURE_DATE", "The report date is in the future.");
+  const rs = parseISO(x.rest_from);
+  const re = parseISO(x.rest_to);
+  if (rs && re && rs > re) red("DATES_REVERSED", "Rest period ends before it starts.");
+
+  for (const t of Array.isArray(x.consistency_issues) ? x.consistency_issues.slice(0, 5) : []) {
+    const msg = cleanStr(t, 300);
+    if (msg) amber("MEDICAL_INCONSISTENCY", `Does not fit: ${msg}`);
+  }
+
+  if (subject.name) {
+    const nm = namesMatch(subject.name, `${x.patient_name} ${x.patient_name_english}`);
+    if (nm === false) red("NAME_MISMATCH", `Patient name on the report does not match the employee "${subject.name}".`);
+  }
+  const subjDigits = idDigits(subject.id);
+  const docDigits = idDigits(x.patient_id);
+  if (subjDigits.length >= 6 && docDigits.length >= 6 && subjDigits !== docDigits) {
+    red("ID_MISMATCH", "Emirates ID / ID number on the report does not match the one entered.");
+  }
+
+  for (const t of Array.isArray(x.tampering_signs) ? x.tampering_signs : []) {
+    const msg = cleanStr(t.description, 300);
+    if (!msg) continue;
+    if (t.severity === "high") red("TAMPERING", `Tampering: ${msg}`);
+    else if (t.severity === "medium") amber("POSSIBLE_TAMPERING", `Possible edit: ${msg}`);
+  }
+
+  const verdict = flags.some((f) => f.level === "red") ? "FORGED"
+    : flags.some((f) => f.level === "amber") ? "REVIEW" : "GENUINE";
+  return { verdict, flags };
+}
+
+const oneOf = (v, list, dflt) => (list.includes(v) ? v : dflt);
+function medicalFields(x) {
+  const terms = (Array.isArray(x.medical_terms) ? x.medical_terms : []).slice(0, 12)
+    .map((t) => ({ term: cleanStr(t && t.term, 80), en: cleanStr(t && t.meaning_en, 240) }))
+    .filter((t) => t.term);
+  return {
+    docType: oneOf(x.document_type, ["MEDICAL_REPORT", "DISCHARGE_SUMMARY", "LAB_RESULT", "RADIOLOGY_REPORT", "PRESCRIPTION", "REFERRAL", "FITNESS_NOTE", "SICK_LEAVE", "OTHER"], "OTHER"),
+    facilityType: oneOf(x.facility_type, ["GOVERNMENT_HOSPITAL", "PRIVATE_HOSPITAL", "GOVERNMENT_CLINIC", "PRIVATE_CLINIC", "UNKNOWN"], "UNKNOWN"),
+    facilityMajor: !!x.facility_is_major,
+    facilityReason: cleanStr(x.facility_reason, 240),
+    doctorTitle: cleanStr(x.doctor_title_as_printed, 120),
+    doctorLevel: oneOf(x.doctor_level, ["CONSULTANT", "SPECIALIST", "GENERAL_PRACTITIONER", "RESIDENT", "UNKNOWN"], "UNKNOWN"),
+    doctorSpecialty: cleanStr(x.doctor_specialty, 80),
+    doctorLicense: cleanStr(x.doctor_license, 40),
+    reportDate: cleanStr(x.report_date, 10),
+    visitDate: cleanStr(x.visit_date, 10),
+    diagnosis: cleanStr(x.diagnosis_as_written, 400),
+    icd: (Array.isArray(x.icd_codes) ? x.icd_codes : []).slice(0, 8).map((c) => cleanStr(c, 20)).filter(Boolean),
+    diagnosisEn: cleanStr(x.diagnosis_simple_en, 300),
+    summaryEn: cleanStr(x.summary_en, 900),
+    terms,
+    restDays: typeof x.rest_recommended_days === "number" ? x.rest_recommended_days : null,
+    restFrom: cleanStr(x.rest_from, 10),
+    restTo: cleanStr(x.rest_to, 10),
+    fitForWork: oneOf(x.fit_for_work, ["YES", "NO", "WITH_RESTRICTIONS", "NOT_STATED"], "NOT_STATED"),
+    restrictions: cleanStr(x.work_restrictions, 300),
+    followUp: cleanStr(x.follow_up, 300),
+    seriousness: oneOf(x.seriousness, ["MINOR", "MODERATE", "SERIOUS", "UNCLEAR"], "UNCLEAR"),
+    seriousnessReason: cleanStr(x.seriousness_reason, 240),
+    hrPoints: (Array.isArray(x.hr_points) ? x.hr_points : []).slice(0, 5).map((p) => cleanStr(p, 240)).filter(Boolean),
+  };
+}
+
+async function analyzeMedical({ auth, user, path, type, buf, subject }) {
+  const x = await callClaude(buf.toString("base64"), type, MEDICAL_PROMPT, 8000);
+  const vlink = verificationLink(x.verification_url);
+  if (vlink && vlink.official) {
+    vlink.check = await checkOfficialLink(vlink.url, {
+      reference: x.reference_number, patientName: x.patient_name_english || x.patient_name, start: x.rest_from, end: x.rest_to,
+    });
+    console.log("medical link check", vlink.host, vlink.check.status, vlink.check.http || "", vlink.check.note || "");
+  }
+  const { verdict, flags } = runMedicalChecks(x, subject, vlink);
+  const medical = medicalFields(x);
+  const now = admin.firestore.Timestamp.now();
+  const expiresAt = admin.firestore.Timestamp.fromMillis(now.toMillis() + RETENTION_DAYS * DAY);
+  const extracted = {
+    authority: cleanStr(x.issuing_authority, 20),
+    emirate: cleanStr(x.emirate, 40),
+    reference: cleanStr(x.reference_number, 80),
+    patientName: cleanStr(x.patient_name, 120),
+    patientNameEn: cleanStr(x.patient_name_english, 120),
+    patientId: cleanStr(x.patient_id, 40),
+    facility: cleanStr(x.facility_name, 120),
+    doctor: cleanStr(x.doctor_name, 120),
+    issueDate: medical.reportDate,
+    start: medical.restFrom,
+    end: medical.restTo,
+    statedDays: medical.restDays,
+    hasQr: !!x.has_qr_code,
+    hasSeal: !!x.has_stamp_or_seal,
+    hasSignature: !!x.has_signature,
+    hasLetterhead: !!x.has_letterhead,
+    verificationUrl: vlink && vlink.official ? vlink.url : "",
+    quality: cleanStr(x.image_quality, 12),
+    summary: medical.diagnosisEn || medical.summaryEn.slice(0, 300),
+  };
+  const subjectName = subject.name || extracted.patientNameEn || extracted.patientName;
+  const checkRef = db.collection("checks").doc();
+  const doc = {
+    kind: "medical",
+    uid: auth.uid, username: user.username, fullName: user.fullName,
+    subjectName, subjectId: subject.id, subjectEntered: !!subject.name,
+    filePath: path, contentType: type, createdAt: now, expiresAt,
+    verdict, flags, extracted, medical, refKey: null, model: CLAUDE_MODEL,
+    adminDecision: null, adminNote: "",
+  };
+  await checkRef.set(doc);
+  if (verdict === "FORGED") {
+    await alertAdminsForged(subjectName, user.username, "medical").catch((e) => console.error("push", e));
+  }
+  return {
+    id: checkRef.id, kind: "medical", verdict,
+    flags: flags.map((f) => ({ level: f.level, message: f.message })),
+    extracted, medical, subjectName, subjectId: subject.id,
+    authority: extracted.authority, reference: extracted.reference,
+    patientName: extracted.patientNameEn || extracted.patientName, facility: extracted.facility,
+    verificationUrl: extracted.verificationUrl,
+  };
+}
+
 exports.analyzeLeave = onCall(
   { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 180, memory: "512MiB" },
   async (req) => {
@@ -413,6 +618,7 @@ exports.analyzeLeave = onCall(
     if (size > MAX_FILE_BYTES) throw new HttpsError("invalid-argument", "File is larger than 10 MB.");
 
     const [buf] = await file.download();
+    if (req.data?.kind === "medical") return analyzeMedical({ auth, user, path, type, buf, subject });
     const x = await callClaude(buf.toString("base64"), type);
 
     // Has this reference number been checked before (by anyone)?
@@ -586,10 +792,14 @@ exports.sendNotification = onCall(async (req) => {
   return r;
 });
 
-async function alertAdminsForged(subjectName, checkedBy) {
+async function alertAdminsForged(subjectName, checkedBy, kind) {
   const admins = await db.collection("users").where("role", "==", "admin").get();
   const uids = admins.docs.map((d) => d.id);
   if (!uids.length) return;
+  if (kind === "medical") {
+    await pushTo(uids, "Suspicious medical report", `${subjectName || "An employee"}'s medical report was flagged as SUSPICIOUS (checked by @${checkedBy}).`);
+    return;
+  }
   await pushTo(uids, "Forged sick leave detected", `${subjectName || "An employee"}'s certificate was flagged as FORGED (checked by @${checkedBy}).`);
 }
 

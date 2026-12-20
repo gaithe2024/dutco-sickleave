@@ -134,6 +134,16 @@
   .flag{padding:10px 12px;border-radius:10px;margin-bottom:6px;font-size:13.5px}
   .flag.red{background:var(--red-bg);color:#8e1b1b;border-left:4px solid var(--red)}
   .flag.amber{background:var(--amber-bg);color:#7a4a00;border-left:4px solid var(--amber)}
+  .seg{display:flex;background:#fff;border:1px solid var(--line);border-radius:14px;padding:4px;gap:4px;margin:0 0 14px}
+  .seg button{flex:1;border:0;background:transparent;padding:10px 8px;border-radius:10px;font-weight:700;font-size:14px;color:var(--ink-2);cursor:pointer}
+  .seg button.on{background:var(--navy);color:#fff}
+  .badges{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+  .badge{font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;background:#eef2f7;color:var(--ink-2)}
+  .badge.gov{background:var(--green-bg);color:#0b5d36} .badge.clinic{background:var(--amber-bg);color:#7a4a00} .badge.cons{background:#ede9fe;color:#4c1d95} .badge.serious{background:var(--red-bg);color:#b71c1c}
+  .ar{direction:rtl;text-align:right;font-family:Tahoma,"Segoe UI",system-ui,sans-serif;line-height:1.75}
+  .terms{display:grid;gap:8px} .term{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px} .term b{display:block;margin-bottom:2px}
+  ul.pts{margin:0;padding-left:18px;font-size:14px} ul.pts li{margin:4px 0}
+  .kind{font-size:10px;font-weight:800;letter-spacing:.04em;padding:3px 7px;border-radius:6px;background:var(--accent-soft);color:#1e3a8a;margin-left:6px;vertical-align:middle}
   .flag.purple{background:var(--purple-bg);color:#4c1d95;border-left:4px solid var(--purple);font-weight:700}
   .flag.green{background:var(--green-bg);color:#0b5d36;border-left:4px solid var(--green)}
 
@@ -374,7 +384,8 @@
   <main>
     <!-- Check -->
     <section id="t-upload" class="page">
-      <div class="page-head"><h1>Check sick leave</h1><p>Scan or upload employee certificates to verify them.</p></div>
+      <div class="page-head"><h1 id="chk-title">Check sick leave</h1><p id="chk-sub">Scan or upload employee certificates to verify them.</p></div>
+      <div class="seg" id="mode"><button data-mode="leave" class="on">Sick leave</button><button data-mode="medical">Medical report</button></div>
       <div class="check-grid">
         <div>
           <div id="pick-area">
@@ -382,7 +393,8 @@
               <button class="action primary" id="b-cam"><span class="ic"><svg class="i"><use href="#i-camera"/></svg></span><span><b>Scan</b><span>Take a photo</span></span></button>
               <button class="action secondary" id="b-files"><span class="ic"><svg class="i"><use href="#i-upload"/></svg></span><span><b>Upload</b><span>Photos or PDF</span></span></button>
             </div>
-            <div class="accepted"><span class="chip">DHA</span><span class="chip">DOH ABU DHABI</span><span class="chip">MOHAP / EHS</span><span class="chip">ALL UAE</span><span class="chip">ATTESTED ONLY</span><span class="chip">UP TO 10 FILES</span></div>
+            <div class="accepted hidden" id="chips-med"><span class="chip">MEDICAL REPORTS</span><span class="chip">LAB &amp; RADIOLOGY</span><span class="chip">DISCHARGE SUMMARIES</span><span class="chip">EXPLAINED SIMPLY</span><span class="chip">UP TO 10 FILES</span></div>
+            <div class="accepted" id="chips-leave"><span class="chip">DHA</span><span class="chip">DOH ABU DHABI</span><span class="chip">MOHAP / EHS</span><span class="chip">ALL UAE</span><span class="chip">ATTESTED ONLY</span><span class="chip">UP TO 10 FILES</span></div>
           </div>
           <input type="file" id="file-cam" accept="image/*" capture="environment" class="hidden">
           <input type="file" id="file" accept="image/*,application/pdf" multiple class="hidden">
@@ -407,7 +419,7 @@
     <!-- History (HR users: own reports) -->
     <section id="t-history" class="page hidden">
       <div class="page-head"><h1>My reports</h1><p>Certificates you checked in the last 30 days.</p></div>
-      <div class="card hist-total"><div><b id="mine-total">0</b><span>certificates checked</span></div><svg class="i"><use href="#i-history"/></svg></div>
+      <div class="card hist-total"><div><b id="mine-total">0</b><span>documents checked</span></div><svg class="i"><use href="#i-history"/></svg></div>
       <div class="stats" id="mine-stats"></div>
       <div class="notice"><svg class="i"><use href="#i-clock"/></svg><span>Reports and certificate images are deleted automatically <b>30 days</b> after upload.</span></div>
       <div id="mine" class="records-grid"></div>
@@ -636,6 +648,20 @@
   const PARALLEL = 3;
   let picked = [];
   let busy = false;
+  let mode = "leave"; // "leave" = sick leave certificate, "medical" = medical report
+  $$("#mode button").forEach(b => b.onclick = () => {
+    if (busy || b.dataset.mode === mode) return;
+    mode = b.dataset.mode;
+    $$("#mode button").forEach(x => x.classList.toggle("on", x === b));
+    const med = mode === "medical";
+    $("#chk-title").textContent = med ? "Check medical report" : "Check sick leave";
+    TABS[0].title = med ? "Check medical report" : "Check sick leave";
+    if (!$("#t-upload").classList.contains("hidden")) $("#page-title").textContent = TABS[0].title;
+    $("#chk-sub").textContent = med ? "Upload a medical report: AI explains it in simple words and checks the hospital and doctor." : "Scan or upload employee certificates to verify them.";
+    $("#chips-med").classList.toggle("hidden", !med); $("#chips-leave").classList.toggle("hidden", med);
+    $("#result").innerHTML = "";
+    renderThumbs();
+  });
 
   $("#b-cam").onclick = () => $("#file-cam").click();
   $("#b-files").onclick = () => $("#file").click();
@@ -682,7 +708,9 @@
     $$(".item .x", box).forEach(b => b.onclick = () => { const p = picked.splice(+b.dataset.i, 1)[0]; if (p?.thumb) URL.revokeObjectURL(p.thumb); renderThumbs(); });
     $$("[data-add]", box).forEach(b => b.onclick = () => $(b.dataset.add === "cam" ? "#file-cam" : "#file").click());
     $("#b-check").disabled = !n || busy;
-    if (!busy) $("#b-check").textContent = n > 1 ? `Verify ${n} sick leaves` : "Verify sick leave";
+    if (!busy) $("#b-check").textContent = mode === "medical"
+      ? (n > 1 ? `Analyse ${n} medical reports` : "Analyse medical report")
+      : (n > 1 ? `Verify ${n} sick leaves` : "Verify sick leave");
   }
 
   async function compressImage(file) {
@@ -705,27 +733,30 @@
   }
   const setProg = (pct, text) => { $("#prog").classList.remove("hidden"); $("#bar").style.width = pct + "%"; $("#step").textContent = text; };
 
-  async function checkOne(p, idx) {
+  async function checkOne(p, idx, kind) {
     const path = `uploads/${me.uid}/${Date.now()}-${idx}.${p.ext}`;
     await storage.ref(path).put(p.blob, { contentType: p.type });
-    return call("analyzeLeave", { path, employeeName: p.empName.trim(), employeeId: p.empId.trim() });
+    return call("analyzeLeave", { path, kind, employeeName: p.empName.trim(), employeeId: p.empId.trim() });
   }
 
   $("#b-check").onclick = async () => {
     if (!picked.length || busy) return;
     busy = true;
-    const btn = $("#b-check"); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Verifying…';
+    const kind = mode;
+    const btn = $("#b-check"); btn.disabled = true; btn.innerHTML = kind === "medical" ? '<span class="spinner"></span> Analysing…' : '<span class="spinner"></span> Verifying…';
     $("#up-err").textContent = ""; renderThumbs();
     const items = picked.slice(); const total = items.length;
     const results = new Array(total); let done = 0; let next = 0; let stop = false;
-    const label = () => total > 1 ? `Checked ${done} of ${total} — reading certificates and checking dates, authority and signs of editing…` : "Reading the certificate and checking dates, authority and signs of editing…";
+    const label = () => kind === "medical"
+      ? (total > 1 ? `Analysed ${done} of ${total} — reading reports, explaining medical terms and checking hospital and doctor…` : "Reading the report, explaining medical terms and checking the hospital and doctor…")
+      : (total > 1 ? `Checked ${done} of ${total} — reading certificates and checking dates, authority and signs of editing…` : "Reading the certificate and checking dates, authority and signs of editing…");
     setProg(8, label());
     const worker = async () => {
       while (next < total) {
         const i = next++;
         const meta = { name: items[i].name, empName: items[i].empName.trim() };
         if (stop) { results[i] = { ...meta, verdict: "ERROR", error: "Not checked: daily limit reached." }; continue; }
-        try { results[i] = { ...meta, ...(await checkOne(items[i], i)) }; }
+        try { results[i] = { ...meta, kind, ...(await checkOne(items[i], i, kind)) }; }
         catch (x) {
           results[i] = { ...meta, verdict: "ERROR", error: errMsg(x) };
           if (/resource-exhausted|limit/i.test(String(x.code || x.message))) stop = true;
@@ -734,9 +765,8 @@
       }
     };
     await Promise.all(Array.from({ length: Math.min(PARALLEL, total) }, worker));
-    renderResults(results);
+    renderResults(results, kind);
     resetUpload();
-    btn.textContent = "Verify sick leave";
     if (window.innerWidth < 900) window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -747,6 +777,212 @@
     UNATTESTED: "Not attested. Do not proceed: ask the employee to attest this sick leave (MOHAP / TAMM / DHA) and upload the attested copy.",
   };
   const BAR_BG = { GENUINE: "var(--green)", REVIEW: "var(--amber)", FORGED: "var(--red)", UNATTESTED: "var(--purple)" };
+  const LABEL_MED = { GENUINE: "LOOKS GENUINE", REVIEW: "NEEDS REVIEW", FORGED: "SUSPICIOUS" };
+  const MSG_MED = {
+    GENUINE: "No problems found. Read the simple explanation below.",
+    REVIEW: "Some details need a closer look. See the reasons below.",
+    FORGED: "This report shows signs of a problem. Do not accept it before checking with the hospital.",
+  };
+  const lbl = (c) => (c.kind === "medical" ? LABEL_MED[c.verdict] : LABEL[c.verdict]) || c.verdict;
+  const FT = { GOVERNMENT_HOSPITAL: "Government hospital", PRIVATE_HOSPITAL: "Private hospital", GOVERNMENT_CLINIC: "Government clinic", PRIVATE_CLINIC: "Private clinic", UNKNOWN: "Facility type unknown" };
+  const FT_CLS = { GOVERNMENT_HOSPITAL: "gov", GOVERNMENT_CLINIC: "gov", PRIVATE_HOSPITAL: "", PRIVATE_CLINIC: "clinic", UNKNOWN: "" };
+  const DL = { CONSULTANT: "Consultant doctor", SPECIALIST: "Specialist doctor", GENERAL_PRACTITIONER: "General practitioner (GP)", RESIDENT: "Resident doctor", UNKNOWN: "Doctor level not shown" };
+  const DT = { MEDICAL_REPORT: "Medical report", DISCHARGE_SUMMARY: "Discharge summary", LAB_RESULT: "Lab result", RADIOLOGY_REPORT: "Radiology report", PRESCRIPTION: "Prescription", REFERRAL: "Referral letter", FITNESS_NOTE: "Fitness note", SICK_LEAVE: "Sick leave", OTHER: "Medical document" };
+  const FIT = { YES: "Fit for work", NO: "Not fit for work", WITH_RESTRICTIONS: "Fit with restrictions", NOT_STATED: "Not stated" };
+  const SER = { MINOR: "Minor", MODERATE: "Moderate", SERIOUS: "Serious", UNCLEAR: "Unclear" };
+
+  function medBadges(m) {
+    return `<div class="badges">
+      <span class="badge ${FT_CLS[m.facilityType] || ""}">${esc(FT[m.facilityType] || FT.UNKNOWN)}${m.facilityMajor ? " · major hospital" : ""}</span>
+      <span class="badge ${m.doctorLevel === "CONSULTANT" ? "cons" : ""}">${esc(DL[m.doctorLevel] || DL.UNKNOWN)}</span>
+      <span class="badge">${esc(DT[m.docType] || DT.OTHER)}</span>
+      ${m.seriousness && m.seriousness !== "UNCLEAR" ? `<span class="badge ${m.seriousness === "SERIOUS" ? "serious" : ""}">${esc(SER[m.seriousness])} condition</span>` : ""}
+    </div>`;
+  }
+  function medicalView(m, x) {
+    m = m || {}; x = x || {};
+    const terms = (m.terms || []).map(t => `<div class="term"><b>${esc(t.term)}</b>${t.en ? `<div>${esc(t.en)}</div>` : ""}</div>`).join("");
+    const rest = [m.restDays != null ? `${m.restDays} day(s)` : "", (m.restFrom || m.restTo) ? `${fmtDate(m.restFrom)} → ${fmtDate(m.restTo)}` : ""].filter(Boolean).join(" · ");
+    return `
+      <div class="card"><h3>In simple words</h3>${medBadges(m)}
+        ${m.summaryEn ? `<p style="margin:0">${esc(m.summaryEn)}</p>` : ""}
+      </div>
+      <div class="card"><h3>Diagnosis</h3><dl class="kv">
+        <dt>Simple</dt><dd>${esc(m.diagnosisEn || "—")}</dd>
+        <dt>As written</dt><dd style="font-weight:500">${esc(m.diagnosis || "—")}${(m.icd || []).length ? ` <span class="note">(${esc(m.icd.join(", "))})</span>` : ""}</dd>
+        <dt>Seriousness</dt><dd>${esc(SER[m.seriousness] || "Unclear")}${m.seriousnessReason ? ` <span style="font-weight:500">— ${esc(m.seriousnessReason)}</span>` : ""}</dd>
+      </dl></div>
+      <div class="card"><h3>Rest and work</h3><dl class="kv">
+        <dt>Rest</dt><dd>${esc(rest || "Not stated")}</dd>
+        <dt>Work</dt><dd>${esc(FIT[m.fitForWork] || "Not stated")}</dd>
+        ${m.restrictions ? `<dt>Limits</dt><dd>${esc(m.restrictions)}</dd>` : ""}
+        ${m.followUp ? `<dt>Follow-up</dt><dd>${esc(m.followUp)}</dd>` : ""}
+      </dl></div>
+      <div class="card"><h3>Hospital and doctor</h3><dl class="kv">
+        <dt>Facility</dt><dd>${esc(x.facility || "—")}<div class="note" style="font-weight:500">${esc(FT[m.facilityType] || "")}${m.facilityMajor ? " · large recognised hospital" : ""}${m.facilityReason ? " — " + esc(m.facilityReason) : ""}</div></dd>
+        <dt>Doctor</dt><dd>${esc(x.doctor || "—")}<div class="note" style="font-weight:500">${esc(DL[m.doctorLevel] || "")}${m.doctorTitle ? ` · printed: “${esc(m.doctorTitle)}”` : ""}${m.doctorSpecialty ? " · " + esc(m.doctorSpecialty) : ""}${m.doctorLicense ? " · licence " + esc(m.doctorLicense) : ""}</div></dd>
+        <dt>Patient</dt><dd>${esc(x.patientNameEn || x.patientName || "—")}${x.patientId ? ` · ${esc(x.patientId)}` : ""}</dd>
+        <dt>Report date</dt><dd>${fmtDate(m.reportDate)}</dd>
+        <dt>Authority</dt><dd>${esc(x.authority || "—")}${x.emirate ? " · " + esc(x.emirate) : ""}</dd>
+      </dl></div>
+      ${terms ? `<div class="card"><h3>Medical words explained</h3><div class="terms">${terms}</div></div>` : ""}
+      ${(m.hrPoints || []).length ? `<div class="card"><h3>Points for HR</h3><ul class="pts">${m.hrPoints.map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>` : ""}`;
+  }
+  function medicalBrief(r) {
+    const m = r.medical || {};
+    const reasons = (r.flags || []).map(f => `<div class="flag ${f.level}">${esc(f.message)}</div>`).join("");
+    return `${medBadges(m)}
+      ${m.diagnosisEn ? `<p style="margin:0 0 6px"><b>Diagnosis:</b> ${esc(m.diagnosisEn)}</p>` : ""}
+      ${m.summaryEn ? `<p style="margin:0 0 6px">${esc(m.summaryEn)}</p>` : ""}
+      ${reasons ? `<div class="reasons">${reasons}</div>` : ""}
+      <div class="row" style="margin-top:14px">
+        <button class="btn ghost sm" data-pdf="${esc(r.id || "")}">PDF report</button>
+        ${offUrl(r.verificationUrl) ? `<a class="btn sm" href="${esc(offUrl(r.verificationUrl))}" target="_blank" rel="noopener noreferrer">Open verification link</a>` : ""}
+      </div>`;
+  }
+
+  // ---------- PDF report (made in the browser, works with Arabic) ----------
+  let pdfLib = null;
+  const loadPdfLib = () => pdfLib || (pdfLib = new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js";
+    sc.onload = () => window.html2pdf ? res(window.html2pdf) : rej(new Error("PDF tool did not load"));
+    sc.onerror = () => { pdfLib = null; rej(new Error("PDF tool could not be loaded. Check the internet connection.")); };
+    document.head.append(sc);
+  }));
+  // Admins only: the original certificate image, added as a last page of the PDF.
+  async function certImage(c) {
+    if (!me || !me.isAdmin || !c.filePath) return null;
+    if (c.contentType === "application/pdf") return { pdf: true };
+    try {
+      const url = await storage.ref(c.filePath).getDownloadURL();
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const blob = await res.blob();
+      const dataUrl = await new Promise((ok, bad) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = bad; fr.readAsDataURL(blob); });
+      const im = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = dataUrl; });
+      return { dataUrl, nw: im.naturalWidth, nh: im.naturalHeight, fmt: /^data:image\/png/i.test(dataUrl) ? "PNG" : "JPEG" };
+    } catch (e) { console.warn("certificate image for PDF:", e); return { failed: true }; }
+  }
+  // Adds the original certificate as the last page of the finished PDF (drawn directly, so the report layout is untouched).
+  function addAttachmentPage(pdf, c, att) {
+    const what = c.kind === "medical" ? "medical report" : "sick leave certificate";
+    const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
+    pdf.addPage();
+    pdf.setFont("helvetica", "bold"); pdf.setFontSize(13); pdf.setTextColor(11, 37, 69);
+    pdf.text(`Attachment: original ${what}`, 10, 16);
+    pdf.setFont("helvetica", "normal"); pdf.setFontSize(8.5); pdf.setTextColor(100, 116, 139);
+    pdf.text(`Report ID ${c.id || ""}`, pw - 10, 16, { align: "right" });
+    pdf.setDrawColor(11, 37, 69); pdf.setLineWidth(0.8); pdf.line(10, 19.5, pw - 10, 19.5);
+    if (att.dataUrl && att.nw && att.nh) {
+      const maxW = pw - 20, maxH = ph - 36;
+      const k = Math.min(maxW / att.nw, maxH / att.nh);
+      const w = att.nw * k, h = att.nh * k;
+      pdf.addImage(att.dataUrl, att.fmt, (pw - w) / 2, 25, w, h);
+      pdf.setDrawColor(229, 233, 240); pdf.setLineWidth(0.3); pdf.rect((pw - w) / 2, 25, w, h);
+    } else {
+      pdf.setFontSize(10.5); pdf.setTextColor(51, 65, 85);
+      pdf.text(att.pdf
+        ? `The original ${what} is a PDF file, so it is not included here. Open it from the record in the system.`
+        : `The original ${what} image could not be added (it may have been deleted). Open the record in the system to view it.`, 10, 30, { maxWidth: pw - 20 });
+    }
+  }
+  function reportHtml(c) {
+    const med = c.kind === "medical"; const x = c.extracted || {}; const m = c.medical || {};
+    const col = { GENUINE: "#0f9d58", REVIEW: "#c77700", FORGED: "#d32f2f", UNATTESTED: "#6d28d9" }[c.verdict] || "#334155";
+    const FL = { red: ["#fdecec", "#b71c1c"], amber: ["#fff4e0", "#7a4a00"], green: ["#e7f6ee", "#0b5d36"], purple: ["#f1ebfd", "#4c1d95"] };
+    const row = (k, v) => v ? `<tr><td style="padding:5px 8px;color:#64748b;width:32%;vertical-align:top;border-bottom:1px solid #eef1f5">${esc(k)}</td><td style="padding:5px 8px;font-weight:600;border-bottom:1px solid #eef1f5">${v}</td></tr>` : "";
+    const table = (rows) => `<table style="width:100%;border-collapse:collapse;font-size:12px">${rows}</table>`;
+    const sec = (title, inner) => inner ? `<div class="blk" style="margin-top:14px"><div style="font-weight:800;font-size:13px;color:#0b2545;border-bottom:2px solid #e5e9f0;padding-bottom:4px;margin-bottom:6px">${title}</div>${inner}</div>` : "";
+    const flags = (c.flags || []).map(f => { const [bg, fg] = FL[f.level] || FL.amber; return `<div style="background:${bg};color:${fg};padding:6px 9px;border-radius:6px;margin:4px 0;font-size:12px">${esc(f.message)}</div>`; }).join("")
+      || `<div style="background:#e7f6ee;color:#0b5d36;padding:6px 9px;border-radius:6px;font-size:12px">No issues found by automated checks.</div>`;
+    const msg = med ? MSG_MED[c.verdict] : (c.verdict === "UNATTESTED" ? MSG.UNATTESTED : (x.summary || MSG[c.verdict]));
+    const now = new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai" });
+    let details;
+    if (med) {
+      const terms = (m.terms || []).map(t => `<tr><td style="padding:5px 8px;font-weight:700;vertical-align:top;border-bottom:1px solid #eef1f5;width:28%">${esc(t.term)}</td><td style="padding:5px 8px;vertical-align:top;border-bottom:1px solid #eef1f5">${esc(t.en || "")}</td></tr>`).join("");
+      details = sec("In simple words", `<div style="font-size:12px">${esc(m.summaryEn || "")}</div>`)
+        + sec("Diagnosis", table(row("Simple", esc(m.diagnosisEn || "—")) + row("As written", esc(m.diagnosis || "—") + ((m.icd || []).length ? ` (${esc(m.icd.join(", "))})` : "")) + row("Seriousness", esc(SER[m.seriousness] || "Unclear") + (m.seriousnessReason ? " — " + esc(m.seriousnessReason) : ""))))
+        + sec("Rest and work", table(row("Rest", esc([m.restDays != null ? `${m.restDays} day(s)` : "", (m.restFrom || m.restTo) ? `${fmtDate(m.restFrom)} → ${fmtDate(m.restTo)}` : ""].filter(Boolean).join(" · ") || "Not stated")) + row("Work", esc(FIT[m.fitForWork] || "Not stated")) + row("Limits", m.restrictions ? esc(m.restrictions) : "") + row("Follow-up", m.followUp ? esc(m.followUp) : "")))
+        + sec("Hospital and doctor", table(row("Facility", esc(x.facility || "—")) + row("Facility type", esc(FT[m.facilityType] || "Unknown") + (m.facilityMajor ? " · large recognised hospital" : "") + (m.facilityReason ? `<div style="font-weight:400;color:#475569">${esc(m.facilityReason)}</div>` : "")) + row("Doctor", esc(x.doctor || "—")) + row("Doctor level", esc(DL[m.doctorLevel] || DL.UNKNOWN) + (m.doctorTitle ? ` · printed: “${esc(m.doctorTitle)}”` : "") + (m.doctorSpecialty ? " · " + esc(m.doctorSpecialty) : "")) + row("Licence", m.doctorLicense ? esc(m.doctorLicense) : "") + row("Patient", esc(x.patientNameEn || x.patientName || "—") + (x.patientId ? " · " + esc(x.patientId) : "")) + row("Report date", fmtDate(m.reportDate)) + row("Authority", esc(x.authority || "—") + (x.emirate ? " · " + esc(x.emirate) : ""))))
+        + (terms ? sec("Medical words explained", `<table style="width:100%;border-collapse:collapse;font-size:11.5px">${terms}</table>`) : "")
+        + ((m.hrPoints || []).length ? sec("Points for HR", `<ul style="margin:0;padding-left:18px;font-size:12px">${m.hrPoints.map(p => `<li style="margin:3px 0">${esc(p)}</li>`).join("")}</ul>`) : "");
+    } else {
+      const yn = (b) => b ? "Yes" : "No";
+      details = sec("Certificate details", table(
+        row("Authority", esc(x.authority || "—") + (x.emirate ? " · " + esc(x.emirate) : ""))
+        + row("Reference", esc(x.reference || "—"))
+        + row("Patient", esc(x.patientName || "—") + (x.patientNameEn && x.patientNameEn !== x.patientName ? " / " + esc(x.patientNameEn) : ""))
+        + row("Patient ID", esc(x.patientId || "—"))
+        + row("Facility", esc(x.facility || "—"))
+        + row("Doctor", esc(x.doctor || "—"))
+        + row("Issued", fmtDate(x.issueDate))
+        + row("Leave", `${fmtDate(x.start)} → ${fmtDate(x.end)}${x.statedDays ? ` (${x.statedDays} day(s) stated)` : ""}`)
+        + row("Attested", x.attested === undefined ? "—" : x.attested ? "Yes" + (x.attestationEvidence ? " · " + esc(x.attestationEvidence) : "") : "No")
+        + row("QR / Seal / Signature", `${yn(x.hasQr)} / ${yn(x.hasSeal)} / ${yn(x.hasSignature)}`)
+        + row("Official check", c.official ? `${esc(c.official.source)}: ${esc(c.official.status)}` : (x.verificationHost ? esc(x.verificationHost) + (x.linkCheck ? ": " + esc(x.linkCheck.status) : "") : ""))));
+    }
+    const decision = c.adminDecision ? sec("HR decision", table(row("Decision", c.adminDecision === "confirmed_genuine" ? "Confirmed genuine" : "Confirmed forged") + row("Date", fmtTs(c.adminDecisionAt)) + row("Note", c.adminNote ? esc(c.adminNote) : ""))) : "";
+    return `<div style="padding:18px 20px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0b2545;padding-bottom:10px">
+        <div><div style="font-size:19px;font-weight:800;color:#0b2545;letter-spacing:.01em">DUTCO SICKLEAVE SYSTEM</div>
+          <div style="font-size:12.5px;color:#475569;margin-top:2px">${med ? "Medical report analysis" : "Sick leave verification report"}</div></div>
+        <div style="text-align:right;font-size:10.5px;color:#64748b">Report ID<br><b style="color:#0f172a;font-size:11px">${esc(c.id || "")}</b></div>
+      </div>
+      ${sec("Check information", table(
+        row("Employee checked", esc(c.subjectName || "—") + (c.subjectId ? " · " + esc(c.subjectId) : "") + (c.subjectEntered === false ? ` <span style="font-weight:400;color:#64748b">(read from the document)</span>` : ""))
+        + row("Checked by", `${esc(c.fullName || "")}${c.username ? ` (@${esc(c.username)})` : ""}`)
+        + row("Date and time of check", fmtTs(c.createdAt))
+        + row("Document", med ? esc(DT[m.docType] || DT.OTHER) : "Sick leave certificate")
+        + row("PDF created", esc(now))))}
+      <div class="blk" style="margin-top:14px;background:${col};color:#fff;border-radius:10px;padding:14px 16px">
+        <div style="font-size:20px;font-weight:800;letter-spacing:.02em">${esc(lbl(c))}</div>
+        <div style="font-size:12px;margin-top:4px;opacity:.95">${esc(msg || "")}</div>
+      </div>
+      ${sec("Findings", flags)}
+      ${details}
+      ${decision}
+      <div style="margin-top:18px;border-top:1px solid #e5e9f0;padding-top:8px;font-size:10px;color:#64748b">
+        Designed &amp; developed by GHAITH ALGHAITHI.
+      </div>
+    </div>`;
+  }
+  async function downloadPdf(c, btn) {
+    const old = btn ? btn.innerHTML : "";
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> PDF…'; }
+    // The outer box keeps the report off screen; only the inner page goes into the PDF.
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;left:-10000px;top:0;width:718px;pointer-events:none";
+    const page = document.createElement("div");
+    page.style.cssText = "width:718px;background:#fff;color:#0f172a;font:12px/1.5 Inter,Arial,sans-serif"; // 718px = A4 width inside 10 mm margins
+    page.innerHTML = reportHtml(c);
+    const att = await certImage(c);
+    box.append(page);
+    document.body.append(box);
+    try {
+      const h2p = await loadPdfLib();
+      const who = String(c.subjectName || "employee").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 40) || "employee";
+      const name = `DUTCO-${c.kind === "medical" ? "medical-report" : "sick-leave"}-${who}-${String(c.id || "").slice(0, 6)}.pdf`;
+      let job = h2p().set({
+        margin: [10, 10, 12, 10], filename: name,
+        image: { type: "jpeg", quality: 0.95 },
+        html2canvas: { scale: 2, backgroundColor: "#ffffff", scrollX: 0, scrollY: 0 },
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+        pagebreak: { mode: ["css", "legacy"], avoid: ".blk" },
+      }).from(page).toPdf();
+      if (att) job = job.get("pdf").then((pdf) => addAttachmentPage(pdf, c, att));
+      await job.save();
+      toast("PDF report downloaded");
+    } catch (e) { toast("Could not make the PDF: " + errMsg(e)); }
+    finally { box.remove(); if (btn) { btn.disabled = false; btn.innerHTML = old; } }
+  }
+  async function pdfById(id, btn) {
+    try {
+      const snap = await db.doc("checks/" + id).get();
+      if (!snap.exists) throw new Error("Report not found.");
+      await downloadPdf({ id: snap.id, ...snap.data() }, btn);
+    } catch (e) { toast(errMsg(e)); }
+  }
 
   function resultBody(r) {
     const portal = PORTALS[r.authority] || PORTALS.MOHAP;
@@ -761,38 +997,50 @@
       ${reasons ? `<div class="reasons">${reasons}</div>` : ""}
       <div class="row" style="margin-top:14px">
         <button class="btn ghost sm" data-copy="${esc(r.reference || "")}" ${r.reference ? "" : "disabled"}>Copy reference</button>
+        <button class="btn ghost sm" data-pdf="${esc(r.id || "")}">PDF report</button>
         ${offUrl(r.verificationUrl) ? `<a class="btn sm" href="${esc(offUrl(r.verificationUrl))}" target="_blank" rel="noopener noreferrer">Open verification link</a>` : `<a class="btn sm" href="${portal.url}" target="_blank" rel="noopener noreferrer">Open ${esc(r.authority && r.authority !== "UNKNOWN" ? r.authority : "MOHAP")} portal</a>`}
       </div>`;
   }
 
-  function renderResults(list) {
+  function renderResults(list, kind) {
     const count = (v) => list.filter(r => r.verdict === v).length;
     const fail = count("ERROR");
     const who = (r) => r.empName || r.patientName || r.name;
+    const med = kind === "medical";
     let html;
     if (list.length === 1 && list[0].verdict !== "ERROR") {
       const r = list[0];
-      html = `<div class="verdict v-${r.verdict}"><div class="big">${LABEL[r.verdict]}</div><p>${r.verdict === "GENUINE" && r.official && r.official.status === "verified" ? `Verified on ${esc(r.official.source)}'s official service. Check that the name and dates match the official record.` : MSG[r.verdict]}</p></div>
+      if (med) {
+        const reasons = (r.flags || []).map(f => `<div class="flag ${f.level}">${esc(f.message)}</div>`).join("");
+        html = `<div class="verdict v-${r.verdict}"><div class="big">${esc(lbl(r))}</div><p>${MSG_MED[r.verdict] || ""}</p></div>
+          ${reasons ? `<div class="card"><h3>Findings</h3>${reasons}</div>` : ""}
+          ${medicalView(r.medical, r.extracted)}
+          <div class="row" style="margin-bottom:14px"><button class="btn ghost" data-pdf="${esc(r.id || "")}">Download PDF report</button>
+            ${offUrl(r.verificationUrl) ? `<a class="btn" href="${esc(offUrl(r.verificationUrl))}" target="_blank" rel="noopener noreferrer">Open verification link</a>` : ""}</div>`;
+      } else {
+        html = `<div class="verdict v-${r.verdict}"><div class="big">${LABEL[r.verdict]}</div><p>${r.verdict === "GENUINE" && r.official && r.official.status === "verified" ? `Verified on ${esc(r.official.source)}'s official service. Check that the name and dates match the official record.` : MSG[r.verdict]}</p></div>
         <div class="card">${resultBody(r)}</div>`;
+      }
     } else {
       html = `
       <div class="card" style="padding:14px">
-        <h3>${list.length} sick leave${list.length > 1 ? "s" : ""} checked${fail ? ` · ${fail} not checked` : ""}</h3>
-        <div class="summary">
-          <div class="g"><b>${count("GENUINE")}</b>GENUINE</div>
+        <h3>${list.length} ${med ? "medical report" : "sick leave"}${list.length > 1 ? "s" : ""} checked${fail ? ` · ${fail} not checked` : ""}</h3>
+        <div class="summary" ${med ? 'style="grid-template-columns:repeat(3,1fr)"' : ""}>
+          <div class="g"><b>${count("GENUINE")}</b>${med ? "LOOKS GENUINE" : "GENUINE"}</div>
           <div class="a"><b>${count("REVIEW")}</b>REVIEW</div>
-          <div class="r"><b>${count("FORGED")}</b>FORGED</div>
-          <div class="p"><b>${count("UNATTESTED")}</b>NOT ATTESTED</div>
+          <div class="r"><b>${count("FORGED")}</b>${med ? "SUSPICIOUS" : "FORGED"}</div>
+          ${med ? "" : `<div class="p"><b>${count("UNATTESTED")}</b>NOT ATTESTED</div>`}
         </div>
       </div>
       ${list.map((r, i) => r.verdict === "ERROR" ? `
         <div class="res ERROR"><div class="bar"><span>NOT CHECKED</span><small>#${i + 1} · ${esc(who(r))}</small></div>
           <div class="body" style="color:var(--muted)">${esc(r.error)}</div></div>` : `
-        <div class="res"><div class="bar" style="background:${BAR_BG[r.verdict]}"><span>${LABEL[r.verdict]}</span><small>#${i + 1} · ${esc(who(r))}</small></div>
-          <div class="body">${resultBody(r)}</div></div>`).join("")}`;
+        <div class="res"><div class="bar" style="background:${BAR_BG[r.verdict]}"><span>${esc(lbl(r))}</span><small>#${i + 1} · ${esc(who(r))}</small></div>
+          <div class="body">${r.kind === "medical" ? medicalBrief(r) : resultBody(r)}</div></div>`).join("")}`;
     }
     $("#result").innerHTML = html + `<button class="btn ghost" id="b-new" style="margin-top:4px">Check another</button>`;
     $$("#result [data-copy]").forEach(b => b.onclick = () => navigator.clipboard.writeText(b.dataset.copy).then(() => toast("Reference copied")));
+    $$("#result [data-pdf]").forEach(b => b.onclick = () => b.dataset.pdf && pdfById(b.dataset.pdf, b));
     $("#b-new").onclick = () => { $("#result").innerHTML = ""; window.scrollTo({ top: 0, behavior: "smooth" }); };
   }
 
@@ -810,12 +1058,12 @@
   function renderLogs() {
     const n = (v) => allLogs.filter(c => c.verdict === v).length;
     $("#stats").innerHTML = [
-      ["ALL","", "All", allLogs.length], ["FORGED","r","Forged", n("FORGED")], ["UNATTESTED","p","Not attested", n("UNATTESTED")], ["REVIEW","a","Review", n("REVIEW")], ["GENUINE","g","Genuine", n("GENUINE")]
+      ["ALL","", "All", allLogs.length], ["FORGED","r","Forged", n("FORGED")], ["UNATTESTED","p","Not attested", n("UNATTESTED")], ["REVIEW","a","Review", n("REVIEW")], ["GENUINE","g","Genuine", n("GENUINE")], ["MED","", "Medical", allLogs.filter(c => c.kind === "medical").length]
     ].map(([k,c,l,v]) => `<div class="stat ${c} ${filter===k?"on":""}" data-f="${k}"><b>${v}</b><span>${l}</span></div>`).join("");
     $$("#stats .stat").forEach(el => el.onclick = () => { filter = el.dataset.f; renderLogs(); });
 
     const q = $("#q").value.trim().toLowerCase();
-    const list = allLogs.filter(c => (filter === "ALL" || c.verdict === filter) &&
+    const list = allLogs.filter(c => (filter === "ALL" || (filter === "MED" ? c.kind === "medical" : c.verdict === filter)) &&
       (!q || [c.subjectName, c.subjectId, c.fullName, c.username, c.extracted?.reference, c.extracted?.patientName, c.extracted?.patientNameEn, c.extracted?.facility].join(" ").toLowerCase().includes(q)));
     $("#logs").innerHTML = list.length ? list.map(c => logCard(c, false)).join("") : `<div class="empty">No records yet.</div>`;
     $$("#logs .log").forEach(el => el.onclick = () => { const c = allLogs.find(x => x.id === el.dataset.id); if (c) renderDetail(c); });
@@ -826,12 +1074,14 @@
     const dec = c.adminDecision ? `<span class="pill dec">${c.adminDecision === "confirmed_genuine" ? "HR: GENUINE" : "HR: FORGED"}</span>` : "";
     return `<div class="log ${c.verdict}" data-id="${c.id}">
       <div class="main">
-        <div class="name">${esc(c.subjectName || "Unknown employee")}</div>
-        <div class="meta">${esc(c.extracted?.authority || "?")} · ${fmtDate(c.extracted?.start)} → ${fmtDate(c.extracted?.end)}</div>
+        <div class="name">${esc(c.subjectName || "Unknown employee")}${c.kind === "medical" ? '<span class="kind">MEDICAL</span>' : ""}</div>
+        <div class="meta">${c.kind === "medical"
+          ? `${esc(FT[c.medical?.facilityType] || "Medical report")} · ${esc(DL[c.medical?.doctorLevel] || "")}`
+          : `${esc(c.extracted?.authority || "?")} · ${fmtDate(c.extracted?.start)} → ${fmtDate(c.extracted?.end)}`}</div>
         <div class="meta">${mine ? "" : `by @${esc(c.username)} · `}${fmtTs(c.createdAt)}</div>
         <div class="meta">Deleted in ${daysLeft} day(s)</div>
       </div>
-      <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="pill ${c.verdict}">${LABEL[c.verdict]}</span>${dec}</div>
+      <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="pill ${c.verdict}">${esc(lbl(c))}</span>${dec}</div>
     </div>`;
   }
 
@@ -846,10 +1096,10 @@
     const n = (v) => myLogs.filter(c => c.verdict === v).length;
     $("#mine-total").textContent = myLogs.length;
     $("#mine-stats").innerHTML = [
-      ["ALL","", "All", myLogs.length], ["FORGED","r","Forged", n("FORGED")], ["UNATTESTED","p","Not attested", n("UNATTESTED")], ["REVIEW","a","Review", n("REVIEW")], ["GENUINE","g","Genuine", n("GENUINE")]
+      ["ALL","", "All", myLogs.length], ["FORGED","r","Forged", n("FORGED")], ["UNATTESTED","p","Not attested", n("UNATTESTED")], ["REVIEW","a","Review", n("REVIEW")], ["GENUINE","g","Genuine", n("GENUINE")], ["MED","", "Medical", myLogs.filter(c => c.kind === "medical").length]
     ].map(([k,c,l,v]) => `<div class="stat ${c} ${myFilter===k?"on":""}" data-mf="${k}"><b>${v}</b><span>${l}</span></div>`).join("");
     $$("#mine-stats .stat").forEach(el => el.onclick = () => { myFilter = el.dataset.mf; renderMine(); });
-    const list = myLogs.filter(c => myFilter === "ALL" || c.verdict === myFilter);
+    const list = myLogs.filter(c => myFilter === "ALL" || (myFilter === "MED" ? c.kind === "medical" : c.verdict === myFilter));
     $("#mine").innerHTML = list.length ? list.map(c => logCard(c, true)).join("") : `<div class="empty">No reports yet. Certificates you check will appear here.</div>`;
     $$("#mine .log").forEach(el => el.onclick = () => { const c = myLogs.find(x => x.id === el.dataset.id); if (c) renderDetail(c, false, true); });
   }
@@ -875,17 +1125,18 @@
     const x = c.extracted || {};
     const portal = PORTALS[x.authority] || PORTALS.MOHAP;
     const flags = (c.flags || []).map(f => `<div class="flag ${f.level}">${esc(f.message)}</div>`).join("") || `<div class="flag" style="background:var(--green-bg);color:#0b5d36">No issues found by automated checks.</div>`;
+    const med = c.kind === "medical";
     const yn = (b) => b ? "Yes" : "No";
     const sheet = $("#sheet"); sheet.dataset.id = c.id;
     const imgHtml = mine ? "" : refresh ? ($(".imgbox", sheet)?.outerHTML || "") : `<div class="imgbox"><div class="empty">Loading image…</div></div>`;
     sheet.innerHTML = `
       <div class="grab"></div>
-      <div class="sheet-head"><b style="font-size:17px">${esc(c.subjectName || "Unknown employee")}</b><button class="btn ghost sm" id="m-close">Close</button></div>
-      <div class="verdict v-${c.verdict}" style="padding:16px"><div class="big" style="font-size:22px">${LABEL[c.verdict] || esc(c.verdict)}</div>
-        <p>${c.verdict === "UNATTESTED" ? MSG.UNATTESTED : esc(x.summary || "")}</p></div>
+      <div class="sheet-head"><b style="font-size:17px">${esc(c.subjectName || "Unknown employee")}${med ? '<span class="kind">MEDICAL</span>' : ""}</b><div class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn ghost sm" id="m-pdf">PDF</button><button class="btn ghost sm" id="m-close">Close</button></div></div>
+      <div class="verdict v-${c.verdict}" style="padding:16px"><div class="big" style="font-size:22px">${esc(lbl(c))}</div>
+        <p>${c.verdict === "UNATTESTED" ? MSG.UNATTESTED : med ? esc(MSG_MED[c.verdict] || "") : esc(x.summary || "")}</p></div>
       ${imgHtml}
       <div class="card"><h3>Findings</h3>${flags}</div>
-      <div class="card"><h3>Certificate details</h3><dl class="kv">
+      ${med ? medicalView(c.medical, x) : `<div class="card"><h3>Certificate details</h3><dl class="kv">
         <dt>Authority</dt><dd>${esc(x.authority)} ${x.emirate ? "· " + esc(x.emirate) : ""}</dd>
         <dt>Reference</dt><dd>${esc(x.reference || "—")}</dd>
         <dt>Patient</dt><dd>${esc(x.patientName || "—")}${x.patientNameEn && x.patientNameEn !== x.patientName ? " / " + esc(x.patientNameEn) : ""}</dd>
@@ -896,21 +1147,21 @@
         <dt>Leave</dt><dd>${fmtDate(x.start)} → ${fmtDate(x.end)} ${x.statedDays ? `(${x.statedDays} day(s) stated)` : ""}</dd>
         <dt>Attested</dt><dd>${x.attested === undefined ? "—" : x.attested ? "Yes" + (x.attestationEvidence ? " · " + esc(x.attestationEvidence) : "") : "<b style='color:var(--purple)'>No</b>"}</dd>
         <dt>QR / Seal / Sign</dt><dd>${yn(x.hasQr)} / ${yn(x.hasSeal)} / ${yn(x.hasSignature)}</dd>
-      </dl></div>
+      </dl></div>`}
       <div class="card"><h3>Submission</h3><dl class="kv">
         <dt>Employee</dt><dd>${esc(c.subjectName || "—")}${c.subjectId ? " · " + esc(c.subjectId) : ""}${c.subjectEntered ? "" : ` <span class="note">(read from certificate)</span>`}</dd>
         ${mine ? "" : `<dt>Checked by</dt><dd>${esc(c.fullName)} (@${esc(c.username)})</dd>`}
         <dt>Checked at</dt><dd>${fmtTs(c.createdAt)}</dd>
         <dt>Auto-delete</dt><dd>${fmtTs(c.expiresAt)}</dd>
       </dl></div>
-      <div class="card"><h3>Confirm with official portal</h3>
+      ${med ? (offUrl(x.verificationUrl) ? `<div class="card"><h3>Official verification link</h3><a class="btn" href="${esc(offUrl(x.verificationUrl))}" target="_blank" rel="noopener noreferrer">Open verification link</a></div>` : "") : `<div class="card"><h3>Confirm with official portal</h3>
         <p class="sub" style="margin-bottom:10px">${esc(portal.name)}</p>
         <div class="row">
           <button class="btn ghost" id="m-copy" ${x.reference ? "" : "disabled"}>Copy reference</button>
           ${offUrl(x.verificationUrl) ? `<a class="btn" href="${esc(offUrl(x.verificationUrl))}" target="_blank" rel="noopener noreferrer">Open verification link</a>` : `<a class="btn" href="${portal.url}" target="_blank" rel="noopener noreferrer">Open portal</a>`}
         </div>
-      </div>
-      ${mine ? `<div class="notice"><svg class="i"><use href="#i-clock"/></svg><span>This report and the certificate image are deleted automatically on <b>${fmtTs(c.expiresAt)}</b>.</span></div>` : `<div class="card"><h3>HR decision</h3>
+      </div>`}
+      ${mine ? `<div class="notice"><svg class="i"><use href="#i-clock"/></svg><span>This report and the ${med ? "medical report" : "certificate"} image are deleted automatically on <b>${fmtTs(c.expiresAt)}</b>.</span></div>` : `<div class="card"><h3>HR decision</h3>
         <textarea id="m-note" rows="2" placeholder="Note (optional)">${esc(c.adminNote || "")}</textarea>
         <div class="row" style="margin-top:10px">
           <button class="btn ok" data-dec="confirmed_genuine">Confirmed genuine</button>
@@ -921,7 +1172,8 @@
     $("#modal").classList.remove("hidden");
     document.body.style.overflow = "hidden";
     $("#m-close").onclick = closeModal;
-    $("#m-copy").onclick = () => navigator.clipboard.writeText(x.reference).then(() => toast("Reference copied"));
+    if ($("#m-copy")) $("#m-copy").onclick = () => navigator.clipboard.writeText(x.reference).then(() => toast("Reference copied"));
+    $("#m-pdf").onclick = () => downloadPdf(c, $("#m-pdf"));
     if (!mine) $$("[data-dec]", sheet).forEach(b => b.onclick = async () => {
       b.disabled = true;
       try {

@@ -161,6 +161,12 @@
   .log:active{transform:scale(.99)}
   .log.GENUINE{border-left-color:var(--green)} .log.REVIEW{border-left-color:var(--amber)} .log.FORGED{border-left-color:var(--red);background:#fff7f7} .log.UNATTESTED{border-left-color:var(--purple);background:#faf7ff}
   .log .main{flex:1;min-width:0}
+  .selbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+  .selbar .grow{flex:1;font-size:13px;color:var(--muted);min-width:120px}
+  .log .tick{display:none;flex:none;width:24px;height:24px;border-radius:50%;border:2px solid #cbd5e1;background:#fff;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:800}
+  .selecting .log .tick{display:flex}
+  .log.sel .tick{background:var(--blue,#1d6fd8);border-color:var(--blue,#1d6fd8)}
+  .selecting .log.sel{box-shadow:0 0 0 2px var(--blue,#1d6fd8)}
   .log .name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .log .meta{font-size:12px;color:var(--muted)}
   .pill{display:inline-block;font-size:10.5px;font-weight:800;padding:4px 8px;border-radius:999px;letter-spacing:.04em;white-space:nowrap}
@@ -412,6 +418,7 @@
       <div class="page-head"><h1>Records</h1><p>Every check from the last 30 days. Only admins can see this.</p></div>
       <div class="stats" id="stats"></div>
       <div class="search"><svg class="i"><use href="#i-search"/></svg><input id="q" placeholder="Search employee, HR user, reference…" autocomplete="off"></div>
+      <div class="selbar" id="sel-logs"></div>
       <div id="logs" class="records-grid"></div>
       <p class="note">Records and images are deleted automatically 30 days after upload.</p>
     </section>
@@ -422,6 +429,8 @@
       <div class="card hist-total"><div><b id="mine-total">0</b><span>documents checked</span></div><svg class="i"><use href="#i-history"/></svg></div>
       <div class="stats" id="mine-stats"></div>
       <div class="notice"><svg class="i"><use href="#i-clock"/></svg><span>Reports and certificate images are deleted automatically <b>30 days</b> after upload.</span></div>
+      <div class="search"><svg class="i"><use href="#i-search"/></svg><input id="mq" placeholder="Search employee name or ID, reference…" autocomplete="off"></div>
+      <div class="selbar" id="sel-mine"></div>
       <div id="mine" class="records-grid"></div>
     </section>
 
@@ -984,6 +993,95 @@
     } catch (e) { toast(errMsg(e)); }
   }
 
+  // Renders one HTML page block to a canvas and adds it to the PDF, splitting between sections where possible.
+  async function addHtmlPages(pdf, h2p, html, first) {
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;left:-10000px;top:0;width:718px;pointer-events:none";
+    const page = document.createElement("div");
+    page.style.cssText = "width:718px;background:#fff;color:#0f172a;font:12px/1.5 Inter,Arial,sans-serif";
+    page.innerHTML = html; box.append(page); document.body.append(box);
+    try {
+      const top0 = page.getBoundingClientRect().top;
+      const cuts = $$(".blk", page).map(b => b.getBoundingClientRect().top - top0);
+      const total = page.scrollHeight;
+      const canvas = await h2p().set({ html2canvas: { scale: 2, backgroundColor: "#ffffff", scrollX: 0, scrollY: 0 } }).from(page).toCanvas().get("canvas");
+      const k = canvas.width / 718;               // canvas px per CSS px
+      const pageH = 275 * 718 / 190;              // CSS px that fit on one A4 page (190 x 275 mm inside margins)
+      let start = 0, firstPage = first;
+      while (start < total - 2) {
+        let end = Math.min(total, start + pageH);
+        if (end < total) { const c = cuts.filter(y => y > start + 200 && y <= end).pop(); if (c) end = c; }
+        const sh = Math.round((end - start) * k);
+        const cv = document.createElement("canvas"); cv.width = canvas.width; cv.height = sh;
+        const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, sh);
+        g.drawImage(canvas, 0, Math.round(start * k), canvas.width, sh, 0, 0, canvas.width, sh);
+        if (!firstPage) pdf.addPage(); firstPage = false;
+        pdf.addImage(cv.toDataURL("image/jpeg", 0.92), "JPEG", 10, 10, 190, (end - start) * 190 / 718);
+        start = end;
+      }
+    } finally { box.remove(); }
+  }
+  function bulkCoverHtml(list, q) {
+    const col = { GENUINE: "#0f9d58", REVIEW: "#c77700", FORGED: "#d32f2f", UNATTESTED: "#6d28d9" };
+    const now = new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai" });
+    const names = [...new Set(list.map(c => c.subjectName).filter(Boolean))];
+    const count = (v) => list.filter(c => c.verdict === v).length;
+    const dec = (c) => c.adminDecision ? (c.adminDecision === "confirmed_genuine" ? "Genuine" : "Forged") : "—";
+    const rows = list.map((c, i) => `<tr>
+      <td style="padding:5px 6px;border-bottom:1px solid #eef1f5;color:#64748b">${i + 1}</td>
+      <td style="padding:5px 6px;border-bottom:1px solid #eef1f5;font-weight:600">${esc(c.subjectName || "—")}${c.subjectId ? `<div style="font-weight:400;color:#64748b">${esc(c.subjectId)}</div>` : ""}</td>
+      <td style="padding:5px 6px;border-bottom:1px solid #eef1f5">${c.kind === "medical" ? "Medical report" : `${esc(c.extracted?.authority || "")} · ${fmtDate(c.extracted?.start)} → ${fmtDate(c.extracted?.end)}`}</td>
+      <td style="padding:5px 6px;border-bottom:1px solid #eef1f5">${fmtTs(c.createdAt)}</td>
+      <td style="padding:5px 6px;border-bottom:1px solid #eef1f5"><b style="color:${col[c.verdict] || "#334155"}">${esc(lbl(c))}</b></td>
+      <td style="padding:5px 6px;border-bottom:1px solid #eef1f5">${dec(c)}</td></tr>`).join("");
+    const box = (n, l, c) => `<div style="flex:1;border-top:4px solid ${c};padding:8px 10px;background:#f8fafc;border-radius:6px"><div style="font-size:20px;font-weight:800;color:#0b2545">${n}</div><div style="font-size:11px;color:#475569">${l}</div></div>`;
+    return `<div style="padding:18px 20px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0b2545;padding-bottom:10px">
+        <div><div style="font-size:19px;font-weight:800;color:#0b2545">DUTCO SICKLEAVE SYSTEM</div>
+          <div style="font-size:12.5px;color:#475569;margin-top:2px">Combined report · ${list.length} check(s)</div></div>
+        <div style="text-align:right;font-size:10.5px;color:#64748b">Created<br><b style="color:#0f172a;font-size:11px">${esc(now)}</b></div>
+      </div>
+      <div class="blk" style="margin-top:14px;font-size:12px">
+        ${names.length === 1 ? `<div><span style="color:#64748b">Employee:</span> <b>${esc(names[0])}</b></div>` : names.length ? `<div><span style="color:#64748b">Employees:</span> <b>${esc(names.slice(0, 6).join(", "))}${names.length > 6 ? ` and ${names.length - 6} more` : ""}</b></div>` : ""}
+        ${q ? `<div><span style="color:#64748b">Search used:</span> “${esc(q)}”</div>` : ""}
+        <div><span style="color:#64748b">Prepared by:</span> ${esc(me?.fullName || "")}${me?.username ? ` (@${esc(me.username)})` : ""}</div>
+      </div>
+      <div class="blk" style="display:flex;gap:8px;margin-top:12px">${box(list.length, "Total", "#5fd0e0")}${box(count("FORGED"), "Forged", "#d32f2f")}${box(count("REVIEW"), "Needs review", "#c77700")}${box(count("UNATTESTED"), "Not attested", "#6d28d9")}${box(count("GENUINE"), "Genuine", "#0f9d58")}</div>
+      <div class="blk" style="margin-top:14px"><table style="width:100%;border-collapse:collapse;font-size:11px">
+        <tr style="background:#0b2545;color:#fff"><th style="padding:6px;text-align:left">#</th><th style="padding:6px;text-align:left">Employee</th><th style="padding:6px;text-align:left">Document</th><th style="padding:6px;text-align:left">Checked</th><th style="padding:6px;text-align:left">Result</th><th style="padding:6px;text-align:left">HR decision</th></tr>
+        ${rows}</table></div>
+      <div class="blk" style="margin-top:12px;font-size:11px;color:#64748b">The full report for each check follows${me && me.isAdmin ? ", each with the original certificate as an attachment page" : ""}.</div>
+      <div style="margin-top:18px;border-top:1px solid #e5e9f0;padding-top:8px;font-size:10px;color:#64748b">Designed &amp; developed by GHAITH ALGHAITHI.</div>
+    </div>`;
+  }
+  async function downloadManyPdf(list, btn, q) {
+    if (!list.length) return;
+    if (list.length === 1) return downloadPdf(list[0], btn);
+    list = [...list].sort((a, b) => (a.createdAt?.toMillis() || 0) - (b.createdAt?.toMillis() || 0));
+    const old = btn ? btn.innerHTML : "";
+    const step = (t) => { if (btn) btn.innerHTML = `<span class="spinner"></span> ${t}`; };
+    if (btn) btn.disabled = true;
+    try {
+      step("Preparing…");
+      const h2p = await loadPdfLib();
+      const pdf = await h2p().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from("<div></div>").toPdf().get("pdf");
+      await addHtmlPages(pdf, h2p, bulkCoverHtml(list, q), true);
+      for (let i = 0; i < list.length; i++) {
+        step(`PDF ${i + 1}/${list.length}…`);
+        const c = list[i];
+        await addHtmlPages(pdf, h2p, reportHtml(c), false);
+        const att = await certImage(c);
+        if (att) addAttachmentPage(pdf, c, att);
+      }
+      const names = [...new Set(list.map(c => c.subjectName).filter(Boolean))];
+      const who = (names.length === 1 ? names[0] : (q || "selected")).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 40) || "selected";
+      const d = new Date().toISOString().slice(0, 10);
+      pdf.save(`DUTCO-reports-${who}-${list.length}-checks-${d}.pdf`);
+      toast(`PDF with ${list.length} reports downloaded`);
+    } catch (e) { toast("Could not make the PDF: " + errMsg(e)); }
+    finally { if (btn) { btn.disabled = false; btn.innerHTML = old; } }
+  }
+
   function resultBody(r) {
     const portal = PORTALS[r.authority] || PORTALS.MOHAP;
     const reasons = (r.flags || []).map(f => `<div class="flag ${f.level}">${esc(f.message)}</div>`).join("");
@@ -1066,13 +1164,14 @@
     const list = allLogs.filter(c => (filter === "ALL" || (filter === "MED" ? c.kind === "medical" : c.verdict === filter)) &&
       (!q || [c.subjectName, c.subjectId, c.fullName, c.username, c.extracted?.reference, c.extracted?.patientName, c.extracted?.patientNameEn, c.extracted?.facility].join(" ").toLowerCase().includes(q)));
     $("#logs").innerHTML = list.length ? list.map(c => logCard(c, false)).join("") : `<div class="empty">No records yet.</div>`;
-    $$("#logs .log").forEach(el => el.onclick = () => { const c = allLogs.find(x => x.id === el.dataset.id); if (c) renderDetail(c); });
+    wireSelect(SEL.logs, list, allLogs, (c) => renderDetail(c));
   }
 
   function logCard(c, mine) {
     const daysLeft = c.expiresAt ? Math.max(0, Math.ceil((c.expiresAt.toMillis() - Date.now()) / 86400000)) : RETENTION_DAYS;
     const dec = c.adminDecision ? `<span class="pill dec">${c.adminDecision === "confirmed_genuine" ? "HR: GENUINE" : "HR: FORGED"}</span>` : "";
     return `<div class="log ${c.verdict}" data-id="${c.id}">
+      <span class="tick">✓</span>
       <div class="main">
         <div class="name">${esc(c.subjectName || "Unknown employee")}${c.kind === "medical" ? '<span class="kind">MEDICAL</span>' : ""}</div>
         <div class="meta">${c.kind === "medical"
@@ -1099,9 +1198,53 @@
       ["ALL","", "All", myLogs.length], ["FORGED","r","Forged", n("FORGED")], ["UNATTESTED","p","Not attested", n("UNATTESTED")], ["REVIEW","a","Review", n("REVIEW")], ["GENUINE","g","Genuine", n("GENUINE")], ["MED","", "Medical", myLogs.filter(c => c.kind === "medical").length]
     ].map(([k,c,l,v]) => `<div class="stat ${c} ${myFilter===k?"on":""}" data-mf="${k}"><b>${v}</b><span>${l}</span></div>`).join("");
     $$("#mine-stats .stat").forEach(el => el.onclick = () => { myFilter = el.dataset.mf; renderMine(); });
-    const list = myLogs.filter(c => myFilter === "ALL" || (myFilter === "MED" ? c.kind === "medical" : c.verdict === myFilter));
-    $("#mine").innerHTML = list.length ? list.map(c => logCard(c, true)).join("") : `<div class="empty">No reports yet. Certificates you check will appear here.</div>`;
-    $$("#mine .log").forEach(el => el.onclick = () => { const c = myLogs.find(x => x.id === el.dataset.id); if (c) renderDetail(c, false, true); });
+    const mq = ($("#mq").value || "").trim().toLowerCase();
+    const list = myLogs.filter(c => (myFilter === "ALL" || (myFilter === "MED" ? c.kind === "medical" : c.verdict === myFilter)) &&
+      (!mq || [c.subjectName, c.subjectId, c.extracted?.reference, c.extracted?.patientName, c.extracted?.patientNameEn, c.extracted?.patientId, c.extracted?.facility].join(" ").toLowerCase().includes(mq)));
+    $("#mine").innerHTML = list.length ? list.map(c => logCard(c, true)).join("") : `<div class="empty">${myLogs.length ? "No reports match." : "No reports yet. Certificates you check will appear here."}</div>`;
+    wireSelect(SEL.mine, list, myLogs, (c) => renderDetail(c, false, true));
+  }
+  $("#mq").addEventListener("input", () => renderMine());
+
+  // ---------- Select several reports and download them as one PDF ----------
+  const SEL = {
+    logs: { bar: "#sel-logs", box: "#logs", on: false, ids: new Set(), q: () => $("#q").value.trim() },
+    mine: { bar: "#sel-mine", box: "#mine", on: false, ids: new Set(), q: () => $("#mq").value.trim() },
+  };
+  const MAX_BULK = 40;
+  function wireSelect(S, list, source, open) {
+    const shown = new Set(list.map(c => c.id));
+    [...S.ids].forEach(id => { if (!source.some(c => c.id === id)) S.ids.delete(id); });
+    const box = $(S.box); box.classList.toggle("selecting", S.on);
+    const paint = () => {
+      $$(".log", box).forEach(el => el.classList.toggle("sel", S.ids.has(el.dataset.id)));
+      const n = S.ids.size;
+      $(S.bar).innerHTML = !list.length && !S.on ? "" : S.on
+        ? `<span class="grow"><b>${n}</b> selected</span>
+           <button class="btn ghost sm" data-s="all">${list.length && list.every(c => S.ids.has(c.id)) ? "Unselect all" : `Select all (${list.length})`}</button>
+           <button class="btn sm" data-s="pdf" ${n ? "" : "disabled"}>Download PDF${n ? ` (${n})` : ""}</button>
+           <button class="btn ghost sm" data-s="done">Cancel</button>`
+        : `<span class="grow">Search a name or ID, then select reports to download together.</span>
+           <button class="btn ghost sm" data-s="start">Select</button>`;
+      $$("[data-s]", $(S.bar)).forEach(b => b.onclick = () => {
+        const a = b.dataset.s;
+        if (a === "start") { S.on = true; S.ids.clear(); }
+        else if (a === "done") { S.on = false; S.ids.clear(); }
+        else if (a === "all") { if (list.every(c => S.ids.has(c.id))) list.forEach(c => S.ids.delete(c.id)); else list.forEach(c => S.ids.add(c.id)); }
+        else if (a === "pdf") {
+          const picked = source.filter(c => S.ids.has(c.id));
+          if (picked.length > MAX_BULK) { toast(`Please select up to ${MAX_BULK} reports at a time.`); return; }
+          return downloadManyPdf(picked, b, S.q());
+        }
+        box.classList.toggle("selecting", S.on); paint();
+      });
+    };
+    $$(".log", box).forEach(el => el.onclick = () => {
+      const c = source.find(x => x.id === el.dataset.id); if (!c) return;
+      if (S.on) { S.ids.has(c.id) ? S.ids.delete(c.id) : S.ids.add(c.id); paint(); }
+      else open(c);
+    });
+    paint();
   }
 
   // ---------- Change password ----------

@@ -146,6 +146,7 @@
   .kind{font-size:10px;font-weight:800;letter-spacing:.04em;padding:3px 7px;border-radius:6px;background:var(--accent-soft);color:#6a5220;margin-left:6px;vertical-align:middle}
   .flag.purple{background:var(--purple-bg);color:#4c1d95;border-left:4px solid var(--purple);font-weight:700}
   .flag.green{background:var(--green-bg);color:#0b5d36;border-left:4px solid var(--green)}
+  .flag.info{background:#f4f4f2;color:#4b4f58;border-left:4px solid #b5b5b5}
 
   /* ---------- Records ---------- */
   .stats{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 12px;padding:2px 16px 4px;scrollbar-width:none}
@@ -742,10 +743,70 @@
   }
   const setProg = (pct, text) => { $("#prog").classList.remove("hidden"); $("#bar").style.width = pct + "%"; $("#step").textContent = text; };
 
+  // ---------- Read the QR code on the certificate (on this device) ----------
+  // The link inside it lets the server download the authority's original and compare it.
+  const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js";
+  const PDFJS_WORKER = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+  const JSQR = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
+  const scripts = {};
+  const loadScript = (src) => scripts[src] || (scripts[src] = new Promise((ok, bad) => {
+    const sc = document.createElement("script"); sc.src = src; sc.onload = ok;
+    sc.onerror = () => { delete scripts[src]; bad(new Error("could not load " + src)); };
+    document.head.append(sc);
+  }));
+  async function qrCanvases(p) {
+    if (p.type === "application/pdf") {
+      if (!window.pdfjsLib) { await loadScript(PDFJS); window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; }
+      const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await p.blob.arrayBuffer()) }).promise;
+      const out = [];
+      for (let i = 1; i <= Math.min(2, doc.numPages); i++) {
+        const page = await doc.getPage(i);
+        const vp = page.getViewport({ scale: 2.5 });
+        const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+        out.push(c);
+      }
+      return out;
+    }
+    const url = URL.createObjectURL(p.blob);
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+      c.getContext("2d").drawImage(img, 0, 0);
+      return [c];
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function qrDecode(c) {
+    if ("BarcodeDetector" in window) {
+      try { const r = await new window.BarcodeDetector({ formats: ["qr_code"] }).detect(c); if (r.length) return r.map(x => x.rawValue); } catch { /* fall back */ }
+    }
+    if (!window.jsQR) await loadScript(JSQR);
+    const g = c.getContext("2d", { willReadFrequently: true });
+    const tries = [[0, 0, c.width, c.height], [0, c.height / 2, c.width, c.height / 2], [0, 0, c.width, c.height / 2], [c.width / 2, c.height / 2, c.width / 2, c.height / 2], [0, c.height / 2, c.width / 2, c.height / 2]];
+    for (const [x, y, w, h] of tries) {
+      const d = g.getImageData(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      const r = window.jsQR(d.data, d.width, d.height, { inversionAttempts: "attemptBoth" });
+      if (r && r.data) return [r.data];
+    }
+    return [];
+  }
+  async function findQr(p) {
+    const work = (async () => {
+      const found = [];
+      for (const c of await qrCanvases(p)) {
+        found.push(...await qrDecode(c));
+        if (found.some(u => /^https?:\/\//i.test(u))) break;
+      }
+      return [...new Set(found)].filter(u => /^https?:\/\//i.test(u)).slice(0, 4);
+    })();
+    try { return await Promise.race([work, sleep(15000).then(() => [])]); }
+    catch (e) { console.warn("QR reading:", e); return []; }
+  }
+
   async function checkOne(p, idx, kind) {
     const path = `uploads/${me.uid}/${Date.now()}-${idx}.${p.ext}`;
-    await storage.ref(path).put(p.blob, { contentType: p.type });
-    return call("analyzeLeave", { path, kind, employeeName: p.empName.trim(), employeeId: p.empId.trim() });
+    const [qr] = await Promise.all([kind === "medical" ? [] : findQr(p), storage.ref(path).put(p.blob, { contentType: p.type })]);
+    return call("analyzeLeave", { path, kind, qr, employeeName: p.empName.trim(), employeeId: p.empId.trim() });
   }
 
   $("#b-check").onclick = async () => {
@@ -899,7 +960,7 @@
   function reportHtml(c) {
     const med = c.kind === "medical"; const x = c.extracted || {}; const m = c.medical || {};
     const col = { GENUINE: "#0f9d58", REVIEW: "#c77700", FORGED: "#d32f2f", UNATTESTED: "#6d28d9" }[c.verdict] || "#334155";
-    const FL = { red: ["#fdecec", "#b71c1c"], amber: ["#fff4e0", "#7a4a00"], green: ["#e7f6ee", "#0b5d36"], purple: ["#f1ebfd", "#4c1d95"] };
+    const FL = { red: ["#fdecec", "#b71c1c"], amber: ["#fff4e0", "#7a4a00"], green: ["#e7f6ee", "#0b5d36"], purple: ["#f1ebfd", "#4c1d95"], info: ["#f4f4f2", "#4b4f58"] };
     const row = (k, v) => v ? `<tr><td style="padding:5px 8px;color:#64748b;width:32%;vertical-align:top;border-bottom:1px solid #eeeeee">${esc(k)}</td><td style="padding:5px 8px;font-weight:600;border-bottom:1px solid #eeeeee">${v}</td></tr>` : "";
     const table = (rows) => `<table style="width:100%;border-collapse:collapse;font-size:12px">${rows}</table>`;
     const sec = (title, inner) => inner ? `<div class="blk" style="margin-top:14px"><div style="font-weight:800;font-size:13px;color:#232528;border-bottom:2px solid #e2e2e2;padding-bottom:4px;margin-bottom:6px">${title}</div>${inner}</div>` : "";
@@ -1096,6 +1157,7 @@
       <div class="row" style="margin-top:14px">
         <button class="btn ghost sm" data-copy="${esc(r.reference || "")}" ${r.reference ? "" : "disabled"}>Copy reference</button>
         <button class="btn ghost sm" data-pdf="${esc(r.id || "")}">PDF report</button>
+        ${offUrl(r.qrUrl) ? `<a class="btn sm ok" href="${esc(offUrl(r.qrUrl))}" target="_blank" rel="noopener noreferrer">Open original (QR)</a>` : ""}
         ${offUrl(r.verificationUrl) ? `<a class="btn sm" href="${esc(offUrl(r.verificationUrl))}" target="_blank" rel="noopener noreferrer">Open verification link</a>` : `<a class="btn sm" href="${portal.url}" target="_blank" rel="noopener noreferrer">Open ${esc(r.authority && r.authority !== "UNKNOWN" ? r.authority : "MOHAP")} portal</a>`}
       </div>`;
   }
@@ -1301,6 +1363,7 @@
         <p class="sub" style="margin-bottom:10px">${esc(portal.name)}</p>
         <div class="row">
           <button class="btn ghost" id="m-copy" ${x.reference ? "" : "disabled"}>Copy reference</button>
+          ${offUrl(x.qrUrl) ? `<a class="btn ok" href="${esc(offUrl(x.qrUrl))}" target="_blank" rel="noopener noreferrer">Open original (QR)</a>` : ""}
           ${offUrl(x.verificationUrl) ? `<a class="btn" href="${esc(offUrl(x.verificationUrl))}" target="_blank" rel="noopener noreferrer">Open verification link</a>` : `<a class="btn" href="${portal.url}" target="_blank" rel="noopener noreferrer">Open portal</a>`}
         </div>
       </div>`}

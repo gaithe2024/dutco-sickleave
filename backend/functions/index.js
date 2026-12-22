@@ -265,6 +265,7 @@ function idDigits(s) { return String(s || "").replace(/\D/g, ""); }
 
 const { dhaVerify } = require("./dha");
 const { checkOfficialLink } = require("./linkcheck");
+const { qrLink, checkQrOriginal } = require("./qrorig");
 
 async function officialCheck(x) {
   if (x.issuing_authority !== "DHA") return null;
@@ -289,8 +290,11 @@ function verificationLink(raw) {
   } catch { return null; }
 }
 
-function runChecks(x, subject, dup, official, attested, vlink) {
+function runChecks(x, subject, dup, official, attested, vlink, qr) {
   const flags = [];
+  const info = (code, msg) => flags.push({ level: "info", code, message: msg });
+  const orig = qr && qr.orig;
+  const origMatch = !!(orig && orig.status === "match");
   const red = (code, msg) => flags.push({ level: "red", code, message: msg });
   const amber = (code, msg) => flags.push({ level: "amber", code, message: msg });
   const green = (code, msg) => flags.push({ level: "green", code, message: msg });
@@ -304,8 +308,26 @@ function runChecks(x, subject, dup, official, attested, vlink) {
       amber("OFFICIAL_LINK_NOT_FOUND", `Checked automatically on ${vlink.host}: the official page says this certificate is not found or not valid. Open the link to confirm (it may have been misread).`);
     } else if (vlink.official && c.status === "no_match") {
       amber("OFFICIAL_LINK_NO_MATCH", `Opened the official link on ${vlink.host}, but the page does not show this certificate's reference number or patient name. Open it and compare.`);
-    } else if (vlink.official) green("OFFICIAL_LINK", `Has an official verification link (${vlink.host}). It could not be read automatically, so open it to confirm the record.`);
+    } else if (vlink.official) {
+      if (!(official && official.status === "verified") && !origMatch) green("OFFICIAL_LINK", `Has an official verification link (${vlink.host}). It could not be read automatically, so open it to confirm the record.`);
+    }
     else amber("UNOFFICIAL_LINK", `The verification link points to ${vlink.host}, which is not a UAE government site. Check it carefully.`);
+  }
+
+  if (qr && qr.link) {
+    const L = qr.link;
+    if (!L.official) amber("QR_UNOFFICIAL", `The QR code opens ${L.host}, which is not a UAE government site. Check it carefully.`);
+    else if (origMatch) {
+      const got = [orig.idOk && "Emirates ID", orig.nameScore >= 0.6 && "name", (orig.startOk || orig.endOk) && "leave dates"].filter(Boolean).join(", ");
+      green("OFFICIAL_ORIGINAL", `QR code checked: the original document on ${L.host} matches this certificate (${got}).`);
+    } else if (orig && orig.status === "mismatch") {
+      const d = orig.differs || [];
+      const serious = d.includes("leave dates") || (d.includes("Emirates ID") && d.includes("patient name"));
+      if (serious) red("ORIGINAL_MISMATCH", `QR code checked: the original document on ${L.host} is different from this copy (${d.join(", ")} do not match). This copy appears to have been changed. Tap "Open original (QR)" to see the real one.`);
+      else amber("ORIGINAL_PARTIAL", `QR code checked: the original on ${L.host} matches except the ${d.join(", ")}. Tap "Open original (QR)" and compare.`);
+    } else if (orig && orig.status === "not_found") {
+      amber("ORIGINAL_NOT_FOUND", `QR code points to ${L.host}, but the official site returned no document. Scan the QR code to confirm.`);
+    } else info("QR_OFFICIAL", `QR code points to the official site ${L.host}. The original could not be opened automatically from here, so tap "Open original (QR)" to compare.`);
   }
 
   if (official) {
@@ -335,7 +357,7 @@ function runChecks(x, subject, dup, official, attested, vlink) {
       red("DAYS_MISMATCH", `Certificate says ${x.stated_days} day(s) but the dates cover ${days} day(s).`);
     }
     if (s > today + DAY) amber("FUTURE_START", "Leave starts in the future.");
-    if (today - e > 30 * DAY) amber("LATE_SUBMISSION", "Leave ended more than 30 days ago.");
+    if (today - e > 30 * DAY) info("LATE_SUBMISSION", "Note: this leave ended more than 30 days ago (late submission). This does not affect the result.");
     if (days > 30) amber("LONG_LEAVE", "Leave longer than 30 days needs medical committee approval.");
   }
   if (i) {
@@ -366,7 +388,13 @@ function runChecks(x, subject, dup, official, attested, vlink) {
     const when = dup.createdAt ? new Date(dup.createdAt.toMillis() + DUBAI_OFFSET_MS).toISOString().slice(0, 10).split("-").reverse().join("/") : "earlier";
     const differentPerson = subject.name && dup.subjectName && namesMatch(subject.name, dup.subjectName) === false;
     if (differentPerson) red("DUPLICATE_OTHER", `This reference number was already used for another employee ("${dup.subjectName}") on ${when}.`);
-    else amber("ALREADY_CHECKED", `This certificate was already checked on ${when}${dup.checkedBy ? ` by @${dup.checkedBy}` : ""}${dup.subjectName ? ` for "${dup.subjectName}"` : ""}.`);
+    else info("ALREADY_CHECKED", `Note: this certificate was already checked on ${when}${dup.checkedBy ? ` by @${dup.checkedBy}` : ""}${dup.subjectName ? ` for "${dup.subjectName}"` : ""}.`);
+  }
+
+  // The authority's own original matches this copy: reading doubts about the copy no longer apply.
+  if (origMatch) {
+    const SOFT = new Set(["TAMPERING", "POSSIBLE_TAMPERING", "NO_REFERENCE", "NO_SEAL_QR", "OFFICIAL_NO_CODE", "OFFICIAL_UNAVAILABLE", "UNREADABLE", "UNKNOWN_AUTHORITY", "OFFICIAL_LINK_NO_MATCH", "OFFICIAL_LINK_NOT_FOUND"]);
+    for (const f of flags) if (SOFT.has(f.code)) { f.level = "info"; f.message = `Resolved by the official original: ${f.message}`; }
   }
 
   // Forgery always wins. Otherwise a certificate that is not attested is rejected
@@ -639,14 +667,24 @@ exports.analyzeLeave = onCall(
       const c = vlink.check;
       console.log("link check", vlink.host, c.status, c.http || "", c.type || "", c.bytes || "", c.note || "");
     }
-    const attested = !!x.is_attested || (official && official.status === "verified") || (vlink && vlink.official);
+    // QR code read on the HR user's device: download the authority's original and compare.
+    const qrList = (Array.isArray(req.data?.qr) ? req.data.qr : []).map((q) => qrLink(q)).filter(Boolean).slice(0, 4);
+    const qr = { link: qrList.find((l) => l.official) || qrList[0] || null, orig: null };
+    if (qr.link && qr.link.official) {
+      qr.orig = await checkQrOriginal(qr.link, {
+        patientId: x.patient_id, patientName: x.patient_name_english || x.patient_name,
+        start: x.leave_start, end: x.leave_end, reference: x.reference_number,
+      });
+      console.log("qr original", qr.link.host, qr.orig.status, qr.orig.note || "", JSON.stringify(qr.orig.differs || []));
+    }
+    const attested = !!x.is_attested || (official && official.status === "verified") || (vlink && vlink.official) || (qr.orig && qr.orig.status === "match");
     if (refNorm.length >= 4) {
       refKey = crypto.createHash("sha256").update(`${x.issuing_authority}|${refNorm}`).digest("hex").slice(0, 40);
       const r = await db.doc(`refs/${refKey}`).get();
       if (r.exists) dup = r.data();
     }
 
-    const { verdict, flags } = runChecks(x, subject, dup, official, attested, vlink);
+    const { verdict, flags } = runChecks(x, subject, dup, official, attested, vlink, qr);
     const now = admin.firestore.Timestamp.now();
     const expiresAt = admin.firestore.Timestamp.fromMillis(now.toMillis() + RETENTION_DAYS * DAY);
 
@@ -668,6 +706,9 @@ exports.analyzeLeave = onCall(
       attestationEvidence: cleanStr(x.attestation_evidence, 200),
       verificationUrl: vlink && vlink.official ? vlink.url : "",
       verificationHost: vlink ? vlink.host : "",
+      qrUrl: qr.link && qr.link.official ? qr.link.url : "",
+      qrHost: qr.link ? qr.link.host : "",
+      original: qr.orig ? { status: cleanStr(qr.orig.status, 20), differs: (qr.orig.differs || []).slice(0, 4), idOk: qr.orig.idOk ?? null, startOk: qr.orig.startOk ?? null, endOk: qr.orig.endOk ?? null } : null,
       linkCheck: vlink && vlink.check ? { status: vlink.check.status, refFound: !!vlink.check.refFound, nameFound: !!vlink.check.nameFound, datesFound: !!vlink.check.datesFound } : null,
       hasSeal: !!x.has_stamp_or_seal,
       hasSignature: !!x.has_signature,
@@ -717,6 +758,7 @@ exports.analyzeLeave = onCall(
       official: official ? { source: official.source, status: official.status } : null,
       attested: !!attested,
       verificationUrl: vlink && vlink.official ? vlink.url : "",
+      qrUrl: extracted.qrUrl,
       authority: extracted.authority,
       reference: extracted.reference,
       patientName: extracted.patientNameEn || extracted.patientName,

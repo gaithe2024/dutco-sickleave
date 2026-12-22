@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
-<meta name="theme-color" content="#0b2545">
+<meta name="theme-color" content="#232528">
 <meta name="robots" content="noindex, nofollow">
 <title>DUTCO SICKLEAVE SYSTEM</title>
 <meta name="description" content="DUTCO SICKLEAVE SYSTEM - sick leave verification for DUTCO HR. Designed & developed by GHAITH ALGHAITHI.">
@@ -18,10 +18,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root{
-    --navy:#0b2545; --navy-2:#13315c; --ink:#0f172a; --ink-2:#334155; --muted:#64748b; --line:#e5e9f0;
-    --bg:#f3f5f9; --card:#ffffff; --accent:#1d6fd8; --accent-2:#22b8cf; --accent-soft:#e8f1fd;
+    --navy:#1b1d21; --navy-2:#3e4046; --ink:#232528; --ink-2:#3e4046; --muted:#6b6b6b; --line:#e2e2e2;
+    --bg:#f7f7f7; --card:#ffffff; --accent:#92722a; --accent-2:#b68a35; --accent-soft:#f9f7ed;
     --green:#0f9d58; --green-bg:#e7f6ee; --amber:#c77700; --amber-bg:#fff4e0; --red:#d32f2f; --red-bg:#fdecec; --purple:#6d28d9; --purple-bg:#f1ebfd;
-    --radius:16px; --shadow:0 1px 2px rgba(15,23,42,.05),0 6px 24px rgba(15,23,42,.06);
+    --radius:16px; --shadow:0 1px 2px rgba(35,35,35,.05),0 6px 24px rgba(35,35,35,.06);
     --top:calc(56px + env(safe-area-inset-top)); --bottom:calc(64px + env(safe-area-inset-bottom));
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -37,7 +37,7 @@
   p.sub{color:var(--muted);margin:0 0 16px}
   label.f{display:block;font-size:13px;font-weight:600;color:var(--ink-2);margin:14px 0 6px}
   input,select,textarea{width:100%;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;outline:none;font-size:16px}
-  input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(29,111,216,.12)}
+  input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(146,114,42,.16)}
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;padding:14px 18px;font-weight:700;cursor:pointer;background:var(--accent);color:#fff;width:100%;font-size:15px;transition:transform .08s,opacity .2s;text-decoration:none}
   .btn:active{transform:scale(.98)}
   .btn:disabled{opacity:.5;cursor:default}
@@ -69,7 +69,7 @@
   .topbar .title{flex:1;min-width:0}
   .topbar .title b{display:block;font-size:15px;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .topbar .title small{display:block;font-size:11px;color:var(--muted);font-weight:500}
-  .avatar{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#dbe6f5,#c8daf3);color:var(--navy-2);display:grid;place-items:center;font-weight:800;flex:none;font-size:14px;border:0;cursor:pointer}
+  .avatar{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#f1ead8,#e5d6ae);color:var(--navy-2);display:grid;place-items:center;font-weight:800;flex:none;font-size:14px;border:0;cursor:pointer}
   main{padding:calc(var(--top) + 16px) 16px calc(var(--bottom) + 20px);max-width:720px;margin:0 auto}
   .page-head{margin:4px 2px 16px}
   .page-head h1{font-size:24px;margin:0}
@@ -88,7 +88,7 @@
   .action:active{transform:scale(.97)}
   .action .ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center}
   .action b{font-size:15px;display:block} .action span{font-size:12px;opacity:.8}
-  .action.primary{background:linear-gradient(135deg,var(--accent),#2b86f0);color:#fff}
+  .action.primary{background:linear-gradient(135deg,var(--accent),#b68a35);color:#fff}
   .action.primary .ic{background:rgba(255,255,255,.2)}
   .action.secondary{background:#fff;color:var(--ink)}
   .action.secondary .ic{background:var(--accent-soft);color:var(--accent)}
@@ -99,11 +99,11 @@
   .item{display:flex;gap:12px;align-items:center;border-radius:14px;padding:10px;background:#fff;box-shadow:var(--shadow)}
   .item .pic{width:58px;height:76px;border-radius:10px;overflow:hidden;flex:none;background:#eef2f7;display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--muted);position:relative}
   .item .pic img{width:100%;height:100%;object-fit:cover}
-  .item .pic .n{position:absolute;left:4px;bottom:4px;background:rgba(15,23,42,.8);color:#fff;font-size:10px;font-weight:700;border-radius:6px;padding:1px 6px}
+  .item .pic .n{position:absolute;left:4px;bottom:4px;background:rgba(35,35,35,.8);color:#fff;font-size:10px;font-weight:700;border-radius:6px;padding:1px 6px}
   .item .f{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}
-  .item input{padding:10px 12px;font-size:16px;border-radius:10px;background:#f8fafc}
+  .item input{padding:10px 12px;font-size:16px;border-radius:10px;background:#f9f7ed}
   .item .x{width:32px;height:32px;border-radius:50%;border:0;background:#f1f5f9;color:#475569;font-weight:800;cursor:pointer;flex:none;font-size:16px}
-  .addmore{border:1.5px dashed #c7d2e0;border-radius:14px;padding:13px;text-align:center;color:var(--accent);font-weight:700;cursor:pointer;background:transparent;width:100%}
+  .addmore{border:1.5px dashed #d7bc6d;border-radius:14px;padding:13px;text-align:center;color:var(--accent);font-weight:700;cursor:pointer;background:transparent;width:100%}
   .sticky-cta{position:sticky;bottom:calc(var(--bottom) + 10px);margin-top:14px;z-index:5}
   .sticky-cta .btn{box-shadow:0 10px 30px rgba(29,111,216,.35);padding:16px}
   .progress{height:6px;border-radius:6px;background:#e5eaf2;overflow:hidden;margin-top:14px}
@@ -143,7 +143,7 @@
   .ar{direction:rtl;text-align:right;font-family:Tahoma,"Segoe UI",system-ui,sans-serif;line-height:1.75}
   .terms{display:grid;gap:8px} .term{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px} .term b{display:block;margin-bottom:2px}
   ul.pts{margin:0;padding-left:18px;font-size:14px} ul.pts li{margin:4px 0}
-  .kind{font-size:10px;font-weight:800;letter-spacing:.04em;padding:3px 7px;border-radius:6px;background:var(--accent-soft);color:#1e3a8a;margin-left:6px;vertical-align:middle}
+  .kind{font-size:10px;font-weight:800;letter-spacing:.04em;padding:3px 7px;border-radius:6px;background:var(--accent-soft);color:#6a5220;margin-left:6px;vertical-align:middle}
   .flag.purple{background:var(--purple-bg);color:#4c1d95;border-left:4px solid var(--purple);font-weight:700}
   .flag.green{background:var(--green-bg);color:#0b5d36;border-left:4px solid var(--green)}
 
@@ -165,19 +165,19 @@
   .selbar .grow{flex:1;font-size:13px;color:var(--muted);min-width:120px}
   .log .tick{display:none;flex:none;width:24px;height:24px;border-radius:50%;border:2px solid #cbd5e1;background:#fff;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:800}
   .selecting .log .tick{display:flex}
-  .log.sel .tick{background:var(--blue,#1d6fd8);border-color:var(--blue,#1d6fd8)}
-  .selecting .log.sel{box-shadow:0 0 0 2px var(--blue,#1d6fd8)}
+  .log.sel .tick{background:var(--blue,#92722a);border-color:var(--blue,#92722a)}
+  .selecting .log.sel{box-shadow:0 0 0 2px var(--blue,#92722a)}
   .log .name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .log .meta{font-size:12px;color:var(--muted)}
   .pill{display:inline-block;font-size:10.5px;font-weight:800;padding:4px 8px;border-radius:999px;letter-spacing:.04em;white-space:nowrap}
   .pill.GENUINE{background:var(--green-bg);color:var(--green)} .pill.REVIEW{background:var(--amber-bg);color:var(--amber)} .pill.FORGED{background:var(--red);color:#fff} .pill.UNATTESTED{background:var(--purple);color:#fff}
-  .pill.dec{background:#e8eefc;color:#1e40af} .pill.hr{background:#eef2f7;color:#475569}
+  .pill.dec{background:#f1ead8;color:#6a5220} .pill.hr{background:#eef2f7;color:#475569}
 
   .hist-total{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,var(--navy),var(--navy-2));color:#fff}
   .hist-total b{display:block;font-size:34px;line-height:1.1}
   .hist-total span{opacity:.8;font-size:13px}
   .hist-total svg.i{width:40px;height:40px;opacity:.5}
-  .notice{display:flex;gap:10px;align-items:flex-start;background:var(--accent-soft);color:#1e3a8a;border-radius:12px;padding:11px 13px;font-size:13px;margin-bottom:12px}
+  .notice{display:flex;gap:10px;align-items:flex-start;background:var(--accent-soft);color:#6a5220;border-radius:12px;padding:11px 13px;font-size:13px;margin-bottom:12px}
   .notice svg.i{width:18px;height:18px;margin-top:1px}
 
   /* ---------- Users / account ---------- */
@@ -193,7 +193,7 @@
   .menu-item svg.i{color:var(--muted)} .menu-item.red svg.i{color:var(--red)}
 
   /* ---------- Detail sheet ---------- */
-  .modal{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fade .2s}
+  .modal{position:fixed;inset:0;background:rgba(35,35,35,.5);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fade .2s}
   @keyframes fade{from{opacity:0}}
   .sheet{background:var(--bg);width:100%;max-height:94vh;max-height:94dvh;overflow:auto;border-radius:22px 22px 0 0;padding:8px 16px calc(24px + env(safe-area-inset-bottom));animation:slide .25s ease-out}
   @keyframes slide{from{transform:translateY(40px);opacity:.6}}
@@ -206,7 +206,7 @@
   @media (min-width: 900px){
     :root{--top:0px;--bottom:0px}
     body{font-size:15px}
-    .auth-brand{display:flex;flex:1.1;flex-direction:column;justify-content:space-between;padding:56px;color:#fff;background:radial-gradient(circle at 85% 10%,rgba(34,184,207,.35),transparent 45%),linear-gradient(150deg,#0b2545,#13315c 60%,#1d4f91)}
+    .auth-brand{display:flex;flex:1.1;flex-direction:column;justify-content:space-between;padding:56px;color:#fff;background:radial-gradient(circle at 85% 10%,rgba(182,138,53,.35),transparent 45%),linear-gradient(150deg,#1b1d21,#2c2a26 60%,#5d3b26)}
     .auth-brand .logo{width:54px;height:54px;font-size:19px;border-radius:15px}
     .auth-brand h2{font-size:40px;line-height:1.1;margin:0 0 16px;letter-spacing:-.02em;max-width:520px}
     .auth-brand p{font-size:17px;opacity:.8;max-width:460px;margin:0}
@@ -231,7 +231,7 @@
     .sidebar .me small{font-size:11px;opacity:.7}
     .sidebar .me .out{margin-left:auto;background:none;border:0;color:#cbd5e1;cursor:pointer;padding:6px;border-radius:8px}
     .sidebar .me .out:hover{background:rgba(255,255,255,.1);color:#fff}
-    .sidebar .credit{color:#7f93b0;margin-top:14px;font-size:11px}
+    .sidebar .credit{color:#9ea2a9;margin-top:14px;font-size:11px}
     .sidebar .credit b{color:#cbd5e1}
 
     main{margin-left:260px;max-width:none;padding:36px 44px 60px}
@@ -254,7 +254,7 @@
     .grab{display:none}
     .toast{bottom:28px}
     .btn:hover{filter:brightness(1.05)}
-    .log:hover{transform:translateY(-1px);box-shadow:0 2px 4px rgba(15,23,42,.06),0 12px 28px rgba(15,23,42,.08)}
+    .log:hover{transform:translateY(-1px);box-shadow:0 2px 4px rgba(35,35,35,.06),0 12px 28px rgba(35,35,35,.08)}
   }
   @media (min-width: 1300px){ .records-grid{grid-template-columns:repeat(3,1fr)} }
 </style>
@@ -281,7 +281,7 @@
 </svg>
 
 <!-- Loading -->
-<div id="v-loading" class="center"><div class="spinner" style="border-color:#cbd5e1;border-top-color:#1d6fd8;width:32px;height:32px"></div></div>
+<div id="v-loading" class="center"><div class="spinner" style="border-color:#cbd5e1;border-top-color:#92722a;width:32px;height:32px"></div></div>
 
 <!-- Not configured -->
 <div id="v-pending" class="center hidden">
@@ -900,16 +900,16 @@
     const med = c.kind === "medical"; const x = c.extracted || {}; const m = c.medical || {};
     const col = { GENUINE: "#0f9d58", REVIEW: "#c77700", FORGED: "#d32f2f", UNATTESTED: "#6d28d9" }[c.verdict] || "#334155";
     const FL = { red: ["#fdecec", "#b71c1c"], amber: ["#fff4e0", "#7a4a00"], green: ["#e7f6ee", "#0b5d36"], purple: ["#f1ebfd", "#4c1d95"] };
-    const row = (k, v) => v ? `<tr><td style="padding:5px 8px;color:#64748b;width:32%;vertical-align:top;border-bottom:1px solid #eef1f5">${esc(k)}</td><td style="padding:5px 8px;font-weight:600;border-bottom:1px solid #eef1f5">${v}</td></tr>` : "";
+    const row = (k, v) => v ? `<tr><td style="padding:5px 8px;color:#64748b;width:32%;vertical-align:top;border-bottom:1px solid #eeeeee">${esc(k)}</td><td style="padding:5px 8px;font-weight:600;border-bottom:1px solid #eeeeee">${v}</td></tr>` : "";
     const table = (rows) => `<table style="width:100%;border-collapse:collapse;font-size:12px">${rows}</table>`;
-    const sec = (title, inner) => inner ? `<div class="blk" style="margin-top:14px"><div style="font-weight:800;font-size:13px;color:#0b2545;border-bottom:2px solid #e5e9f0;padding-bottom:4px;margin-bottom:6px">${title}</div>${inner}</div>` : "";
+    const sec = (title, inner) => inner ? `<div class="blk" style="margin-top:14px"><div style="font-weight:800;font-size:13px;color:#232528;border-bottom:2px solid #e2e2e2;padding-bottom:4px;margin-bottom:6px">${title}</div>${inner}</div>` : "";
     const flags = (c.flags || []).map(f => { const [bg, fg] = FL[f.level] || FL.amber; return `<div style="background:${bg};color:${fg};padding:6px 9px;border-radius:6px;margin:4px 0;font-size:12px">${esc(f.message)}</div>`; }).join("")
       || `<div style="background:#e7f6ee;color:#0b5d36;padding:6px 9px;border-radius:6px;font-size:12px">No issues found by automated checks.</div>`;
     const msg = med ? MSG_MED[c.verdict] : (c.verdict === "UNATTESTED" ? MSG.UNATTESTED : (x.summary || MSG[c.verdict]));
     const now = new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai" });
     let details;
     if (med) {
-      const terms = (m.terms || []).map(t => `<tr><td style="padding:5px 8px;font-weight:700;vertical-align:top;border-bottom:1px solid #eef1f5;width:28%">${esc(t.term)}</td><td style="padding:5px 8px;vertical-align:top;border-bottom:1px solid #eef1f5">${esc(t.en || "")}</td></tr>`).join("");
+      const terms = (m.terms || []).map(t => `<tr><td style="padding:5px 8px;font-weight:700;vertical-align:top;border-bottom:1px solid #eeeeee;width:28%">${esc(t.term)}</td><td style="padding:5px 8px;vertical-align:top;border-bottom:1px solid #eeeeee">${esc(t.en || "")}</td></tr>`).join("");
       details = sec("In simple words", `<div style="font-size:12px">${esc(m.summaryEn || "")}</div>`)
         + sec("Diagnosis", table(row("Simple", esc(m.diagnosisEn || "—")) + row("As written", esc(m.diagnosis || "—") + ((m.icd || []).length ? ` (${esc(m.icd.join(", "))})` : "")) + row("Seriousness", esc(SER[m.seriousness] || "Unclear") + (m.seriousnessReason ? " — " + esc(m.seriousnessReason) : ""))))
         + sec("Rest and work", table(row("Rest", esc([m.restDays != null ? `${m.restDays} day(s)` : "", (m.restFrom || m.restTo) ? `${fmtDate(m.restFrom)} → ${fmtDate(m.restTo)}` : ""].filter(Boolean).join(" · ") || "Not stated")) + row("Work", esc(FIT[m.fitForWork] || "Not stated")) + row("Limits", m.restrictions ? esc(m.restrictions) : "") + row("Follow-up", m.followUp ? esc(m.followUp) : "")))
@@ -933,8 +933,8 @@
     }
     const decision = c.adminDecision ? sec("HR decision", table(row("Decision", c.adminDecision === "confirmed_genuine" ? "Confirmed genuine" : "Confirmed forged") + row("Date", fmtTs(c.adminDecisionAt)) + row("Note", c.adminNote ? esc(c.adminNote) : ""))) : "";
     return `<div style="padding:18px 20px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0b2545;padding-bottom:10px">
-        <div><div style="font-size:19px;font-weight:800;color:#0b2545;letter-spacing:.01em">DUTCO SICKLEAVE SYSTEM</div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #92722a;padding-bottom:10px">
+        <div><div style="font-size:19px;font-weight:800;color:#232528;letter-spacing:.01em">DUTCO SICKLEAVE SYSTEM</div>
           <div style="font-size:12.5px;color:#475569;margin-top:2px">${med ? "Medical report analysis" : "Sick leave verification report"}</div></div>
         <div style="text-align:right;font-size:10.5px;color:#64748b">Report ID<br><b style="color:#0f172a;font-size:11px">${esc(c.id || "")}</b></div>
       </div>
@@ -951,7 +951,7 @@
       ${sec("Findings", flags)}
       ${details}
       ${decision}
-      <div style="margin-top:18px;border-top:1px solid #e5e9f0;padding-top:8px;font-size:10px;color:#64748b">
+      <div style="margin-top:18px;border-top:1px solid #e2e2e2;padding-top:8px;font-size:10px;color:#64748b">
         Designed &amp; developed by GHAITH ALGHAITHI.
       </div>
     </div>`;
@@ -1028,16 +1028,16 @@
     const count = (v) => list.filter(c => c.verdict === v).length;
     const dec = (c) => c.adminDecision ? (c.adminDecision === "confirmed_genuine" ? "Genuine" : "Forged") : "—";
     const rows = list.map((c, i) => `<tr>
-      <td style="padding:5px 6px;border-bottom:1px solid #eef1f5;color:#64748b">${i + 1}</td>
-      <td style="padding:5px 6px;border-bottom:1px solid #eef1f5;font-weight:600">${esc(c.subjectName || "—")}${c.subjectId ? `<div style="font-weight:400;color:#64748b">${esc(c.subjectId)}</div>` : ""}</td>
-      <td style="padding:5px 6px;border-bottom:1px solid #eef1f5">${c.kind === "medical" ? "Medical report" : `${esc(c.extracted?.authority || "")} · ${fmtDate(c.extracted?.start)} → ${fmtDate(c.extracted?.end)}`}</td>
-      <td style="padding:5px 6px;border-bottom:1px solid #eef1f5">${fmtTs(c.createdAt)}</td>
-      <td style="padding:5px 6px;border-bottom:1px solid #eef1f5"><b style="color:${col[c.verdict] || "#334155"}">${esc(lbl(c))}</b></td>
-      <td style="padding:5px 6px;border-bottom:1px solid #eef1f5">${dec(c)}</td></tr>`).join("");
-    const box = (n, l, c) => `<div style="flex:1;border-top:4px solid ${c};padding:8px 10px;background:#f8fafc;border-radius:6px"><div style="font-size:20px;font-weight:800;color:#0b2545">${n}</div><div style="font-size:11px;color:#475569">${l}</div></div>`;
+      <td style="padding:5px 6px;border-bottom:1px solid #eeeeee;color:#64748b">${i + 1}</td>
+      <td style="padding:5px 6px;border-bottom:1px solid #eeeeee;font-weight:600">${esc(c.subjectName || "—")}${c.subjectId ? `<div style="font-weight:400;color:#64748b">${esc(c.subjectId)}</div>` : ""}</td>
+      <td style="padding:5px 6px;border-bottom:1px solid #eeeeee">${c.kind === "medical" ? "Medical report" : `${esc(c.extracted?.authority || "")} · ${fmtDate(c.extracted?.start)} → ${fmtDate(c.extracted?.end)}`}</td>
+      <td style="padding:5px 6px;border-bottom:1px solid #eeeeee">${fmtTs(c.createdAt)}</td>
+      <td style="padding:5px 6px;border-bottom:1px solid #eeeeee"><b style="color:${col[c.verdict] || "#334155"}">${esc(lbl(c))}</b></td>
+      <td style="padding:5px 6px;border-bottom:1px solid #eeeeee">${dec(c)}</td></tr>`).join("");
+    const box = (n, l, c) => `<div style="flex:1;border-top:4px solid ${c};padding:8px 10px;background:#f9f7ed;border-radius:6px"><div style="font-size:20px;font-weight:800;color:#232528">${n}</div><div style="font-size:11px;color:#475569">${l}</div></div>`;
     return `<div style="padding:18px 20px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0b2545;padding-bottom:10px">
-        <div><div style="font-size:19px;font-weight:800;color:#0b2545">DUTCO SICKLEAVE SYSTEM</div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #92722a;padding-bottom:10px">
+        <div><div style="font-size:19px;font-weight:800;color:#232528">DUTCO SICKLEAVE SYSTEM</div>
           <div style="font-size:12.5px;color:#475569;margin-top:2px">Combined report · ${list.length} check(s)</div></div>
         <div style="text-align:right;font-size:10.5px;color:#64748b">Created<br><b style="color:#0f172a;font-size:11px">${esc(now)}</b></div>
       </div>
@@ -1046,12 +1046,12 @@
         ${q ? `<div><span style="color:#64748b">Search used:</span> “${esc(q)}”</div>` : ""}
         <div><span style="color:#64748b">Prepared by:</span> ${esc(me?.fullName || "")}${me?.username ? ` (@${esc(me.username)})` : ""}</div>
       </div>
-      <div class="blk" style="display:flex;gap:8px;margin-top:12px">${box(list.length, "Total", "#5fd0e0")}${box(count("FORGED"), "Forged", "#d32f2f")}${box(count("REVIEW"), "Needs review", "#c77700")}${box(count("UNATTESTED"), "Not attested", "#6d28d9")}${box(count("GENUINE"), "Genuine", "#0f9d58")}</div>
+      <div class="blk" style="display:flex;gap:8px;margin-top:12px">${box(list.length, "Total", "#b68a35")}${box(count("FORGED"), "Forged", "#d32f2f")}${box(count("REVIEW"), "Needs review", "#c77700")}${box(count("UNATTESTED"), "Not attested", "#6d28d9")}${box(count("GENUINE"), "Genuine", "#0f9d58")}</div>
       <div class="blk" style="margin-top:14px"><table style="width:100%;border-collapse:collapse;font-size:11px">
-        <tr style="background:#0b2545;color:#fff"><th style="padding:6px;text-align:left">#</th><th style="padding:6px;text-align:left">Employee</th><th style="padding:6px;text-align:left">Document</th><th style="padding:6px;text-align:left">Checked</th><th style="padding:6px;text-align:left">Result</th><th style="padding:6px;text-align:left">HR decision</th></tr>
+        <tr style="background:#232528;color:#fff"><th style="padding:6px;text-align:left">#</th><th style="padding:6px;text-align:left">Employee</th><th style="padding:6px;text-align:left">Document</th><th style="padding:6px;text-align:left">Checked</th><th style="padding:6px;text-align:left">Result</th><th style="padding:6px;text-align:left">HR decision</th></tr>
         ${rows}</table></div>
       <div class="blk" style="margin-top:12px;font-size:11px;color:#64748b">The full report for each check follows${me && me.isAdmin ? ", each with the original certificate as an attachment page" : ""}.</div>
-      <div style="margin-top:18px;border-top:1px solid #e5e9f0;padding-top:8px;font-size:10px;color:#64748b">Designed &amp; developed by GHAITH ALGHAITHI.</div>
+      <div style="margin-top:18px;border-top:1px solid #e2e2e2;padding-top:8px;font-size:10px;color:#64748b">Designed &amp; developed by GHAITH ALGHAITHI.</div>
     </div>`;
   }
   async function downloadManyPdf(list, btn, q) {

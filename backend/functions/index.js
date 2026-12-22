@@ -871,3 +871,38 @@ exports.purgeExpired = onSchedule({ schedule: "every day 03:00", timeZone: "Asia
   }
   console.log(`Purged ${total} expired record(s).`);
 });
+// ---------- Admin: apply the current result rules to records already in the system ----------
+// Late submission and repeat checks of the same certificate are notes, not doubts.
+// HR decisions are never changed, and a certificate HR confirmed forged is never turned green.
+exports.reapplyRules = onCall({ timeoutSeconds: 120 }, async (req) => {
+  requireAdmin(req);
+  const snap = await db.collection("checks").get();
+  let changed = 0;
+  const changes = [];
+  let batch = db.batch(); let n = 0;
+  for (const d of snap.docs) {
+    const c = d.data();
+    if (c.kind === "medical") continue;
+    const old = Array.isArray(c.flags) ? c.flags : [];
+    const verified = old.some((f) => f.code === "OFFICIAL_VERIFIED" || f.code === "OFFICIAL_ORIGINAL");
+    const flags = [];
+    for (const f of old) {
+      if (f.code === "LATE_SUBMISSION" && f.level === "amber") flags.push({ ...f, level: "info", message: "Note: this leave ended more than 30 days ago (late submission). This does not affect the result." });
+      else if (f.code === "ALREADY_CHECKED" && f.level === "amber") flags.push({ ...f, level: "info", message: "Note: t" + String(f.message || "").slice(1) });
+      else if (f.code === "OFFICIAL_LINK" && verified) continue;
+      else flags.push(f);
+    }
+    let verdict;
+    if (flags.some((f) => f.level === "red")) verdict = "FORGED";
+    else if (flags.some((f) => f.level === "purple")) verdict = "UNATTESTED";
+    else verdict = flags.some((f) => f.level === "amber") ? "REVIEW" : "GENUINE";
+    if (c.adminDecision === "confirmed_forged" && verdict === "GENUINE") verdict = c.verdict;
+    if (JSON.stringify(flags) === JSON.stringify(old) && verdict === c.verdict) continue;
+    batch.update(d.ref, { flags, verdict, verdictBefore: c.verdict, rulesUpdatedAt: admin.firestore.FieldValue.serverTimestamp() });
+    changed++; n++;
+    if (c.verdict !== verdict) changes.push({ name: c.subjectName || "", from: c.verdict, to: verdict });
+    if (n >= 400) { await batch.commit(); batch = db.batch(); n = 0; }
+  }
+  if (n) await batch.commit();
+  return { checked: snap.size, changed, changes };
+});

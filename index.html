@@ -1383,7 +1383,7 @@
     if (!mine) $$("[data-dec]", sheet).forEach(b => b.onclick = async () => {
       b.disabled = true;
       try {
-        await db.doc("checks/" + c.id).update({ adminDecision: b.dataset.dec, adminDecisionAt: firebase.firestore.FieldValue.serverTimestamp(), adminNote: $("#m-note").value.slice(0, 500) });
+        await call("setDecision", { id: c.id, decision: b.dataset.dec, note: $("#m-note").value.slice(0, 500) });
         toast("Decision saved");
       } catch (e) { toast(errMsg(e)); } finally { b.disabled = false; }
     });

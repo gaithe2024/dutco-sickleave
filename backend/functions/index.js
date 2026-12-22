@@ -896,13 +896,54 @@ exports.reapplyRules = onCall({ timeoutSeconds: 120 }, async (req) => {
     if (flags.some((f) => f.level === "red")) verdict = "FORGED";
     else if (flags.some((f) => f.level === "purple")) verdict = "UNATTESTED";
     else verdict = flags.some((f) => f.level === "amber") ? "REVIEW" : "GENUINE";
-    if (c.adminDecision === "confirmed_forged" && verdict === "GENUINE") verdict = c.verdict;
-    if (JSON.stringify(flags) === JSON.stringify(old) && verdict === c.verdict) continue;
-    batch.update(d.ref, { flags, verdict, verdictBefore: c.verdict, rulesUpdatedAt: admin.firestore.FieldValue.serverTimestamp() });
+    const sysFlags = flags.filter((f) => f.code !== "HR_FORGED");
+    let aiVerdict;
+    if (sysFlags.some((f) => f.level === "red")) aiVerdict = "FORGED";
+    else if (sysFlags.some((f) => f.level === "purple")) aiVerdict = "UNATTESTED";
+    else aiVerdict = sysFlags.some((f) => f.level === "amber") ? "REVIEW" : "GENUINE";
+    let outFlags = sysFlags;
+    if (c.adminDecision === "confirmed_forged") { verdict = "FORGED"; outFlags = [hrForgedFlag(c.adminDecisionBy, c.adminDecisionAt), ...sysFlags]; }
+    else verdict = aiVerdict;
+    if (JSON.stringify(outFlags) === JSON.stringify(old) && verdict === c.verdict && c.aiVerdict === aiVerdict) continue;
+    batch.update(d.ref, { flags: outFlags, verdict, aiVerdict, verdictBefore: c.verdict, rulesUpdatedAt: admin.firestore.FieldValue.serverTimestamp() });
     changed++; n++;
     if (c.verdict !== verdict) changes.push({ name: c.subjectName || "", from: c.verdict, to: verdict });
     if (n >= 400) { await batch.commit(); batch = db.batch(); n = 0; }
   }
   if (n) await batch.commit();
   return { checked: snap.size, changed, changes };
+});
+
+
+// ---------- HR decision (admins) ----------
+// "Confirmed forged" by HR overrides the automatic result: the record turns red (FORGED).
+// Changing the decision later restores the automatic result.
+function hrForgedFlag(by, at) {
+  const when = at && at.toMillis ? new Date(at.toMillis() + DUBAI_OFFSET_MS).toISOString().slice(0, 10).split("-").reverse().join("/") : "";
+  return { level: "red", code: "HR_FORGED", message: `Confirmed FORGED by HR${by ? ` (@${by})` : ""}${when ? ` on ${when}` : ""}. This decision overrides the automatic result.` };
+}
+exports.setDecision = onCall(async (req) => {
+  const auth = requireAdmin(req);
+  const id = cleanStr(req.data?.id, 60);
+  const decision = req.data?.decision;
+  if (!id || !["confirmed_genuine", "confirmed_forged"].includes(decision)) throw new HttpsError("invalid-argument", "Invalid decision.");
+  const ref = db.doc(`checks/${id}`);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError("not-found", "Record not found.");
+  const c = snap.data();
+  const by = ((await db.doc(`users/${auth.uid}`).get()).data() || {}).username || "";
+  const now = admin.firestore.Timestamp.now();
+  const aiVerdict = c.aiVerdict || (c.adminDecision === "confirmed_forged" ? (c.verdictBefore || c.verdict) : c.verdict);
+  const sysFlags = (Array.isArray(c.flags) ? c.flags : []).filter((f) => f.code !== "HR_FORGED");
+  const forged = decision === "confirmed_forged";
+  await ref.update({
+    adminDecision: decision,
+    adminDecisionAt: now,
+    adminDecisionBy: by,
+    adminNote: cleanStr(req.data?.note, 500),
+    aiVerdict,
+    verdict: forged ? "FORGED" : aiVerdict,
+    flags: forged ? [hrForgedFlag(by, now), ...sysFlags] : sysFlags,
+  });
+  return { ok: true, verdict: forged ? "FORGED" : aiVerdict };
 });

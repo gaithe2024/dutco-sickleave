@@ -25,6 +25,8 @@ setGlobalOptions({ region: REGION, maxInstances: 10 });
 
 // ---------- Settings ----------
 const RETENTION_DAYS = 30;
+const FORGED_RETENTION_DAYS = 100; // forged certificates are kept longer, as evidence
+const keepUntil = (created, verdict) => admin.firestore.Timestamp.fromMillis(created.toMillis() + (verdict === "FORGED" ? FORGED_RETENTION_DAYS : RETENTION_DAYS) * DAY);
 const DAILY_LIMIT_PER_USER = 150;         // analyses per HR user per day
 const MAX_FILE_BYTES = 10 * 1024 * 1024;  // 10 MB
 const CLAUDE_MODEL = "claude-sonnet-5-5";
@@ -567,7 +569,7 @@ async function analyzeMedical({ auth, user, path, type, buf, subject }) {
   const { verdict, flags } = runMedicalChecks(x, subject, vlink);
   const medical = medicalFields(x);
   const now = admin.firestore.Timestamp.now();
-  const expiresAt = admin.firestore.Timestamp.fromMillis(now.toMillis() + RETENTION_DAYS * DAY);
+  const expiresAt = keepUntil(now, verdict);
   const extracted = {
     authority: cleanStr(x.issuing_authority, 20),
     emirate: cleanStr(x.emirate, 40),
@@ -686,7 +688,7 @@ exports.analyzeLeave = onCall(
 
     const { verdict, flags } = runChecks(x, subject, dup, official, attested, vlink, qr);
     const now = admin.firestore.Timestamp.now();
-    const expiresAt = admin.firestore.Timestamp.fromMillis(now.toMillis() + RETENTION_DAYS * DAY);
+    const expiresAt = keepUntil(now, verdict);
 
     const extracted = {
       authority: cleanStr(x.issuing_authority, 20),
@@ -845,7 +847,7 @@ async function alertAdminsForged(subjectName, checkedBy, kind) {
   await pushTo(uids, "Forged sick leave detected", `${subjectName || "An employee"}'s certificate was flagged as FORGED (checked by @${checkedBy}).`);
 }
 
-// ---------- 30-day retention ----------
+// ---------- Retention: 30 days, forged certificates 100 days ----------
 exports.purgeExpired = onSchedule({ schedule: "every day 03:00", timeZone: "Asia/Dubai" }, async () => {
   const now = admin.firestore.Timestamp.now();
   let total = 0;
@@ -863,10 +865,13 @@ exports.purgeExpired = onSchedule({ schedule: "every day 03:00", timeZone: "Asia
       total++;
     }
   }
-  // Orphan uploads (uploaded but never analyzed) older than 30 days
+  // Orphan uploads (uploaded but never analyzed) older than 30 days.
+  // Images that belong to a record still being kept (e.g. forged, 100 days) are never touched.
+  const kept = new Set((await db.collection("checks").select("filePath").get()).docs.map((d) => d.get("filePath")).filter(Boolean));
   const cutoff = Date.now() - RETENTION_DAYS * DAY;
   const [files] = await bucket.getFiles({ prefix: "uploads/" });
   for (const f of files) {
+    if (kept.has(f.name)) continue;
     if (new Date(f.metadata.timeCreated).getTime() < cutoff) await f.delete().catch(() => {});
   }
   console.log(`Purged ${total} expired record(s).`);
@@ -904,8 +909,10 @@ exports.reapplyRules = onCall({ timeoutSeconds: 120 }, async (req) => {
     let outFlags = sysFlags;
     if (c.adminDecision === "confirmed_forged") { verdict = "FORGED"; outFlags = [hrForgedFlag(c.adminDecisionBy, c.adminDecisionAt), ...sysFlags]; }
     else verdict = aiVerdict;
-    if (JSON.stringify(outFlags) === JSON.stringify(old) && verdict === c.verdict && c.aiVerdict === aiVerdict) continue;
-    batch.update(d.ref, { flags: outFlags, verdict, aiVerdict, verdictBefore: c.verdict, rulesUpdatedAt: admin.firestore.FieldValue.serverTimestamp() });
+    const exp = c.createdAt ? keepUntil(c.createdAt, verdict) : c.expiresAt;
+    const sameExp = !exp || (c.expiresAt && c.expiresAt.toMillis() === exp.toMillis());
+    if (JSON.stringify(outFlags) === JSON.stringify(old) && verdict === c.verdict && c.aiVerdict === aiVerdict && sameExp) continue;
+    batch.update(d.ref, { flags: outFlags, verdict, aiVerdict, verdictBefore: c.verdict, ...(exp ? { expiresAt: exp } : {}), rulesUpdatedAt: admin.firestore.FieldValue.serverTimestamp() });
     changed++; n++;
     if (c.verdict !== verdict) changes.push({ name: c.subjectName || "", from: c.verdict, to: verdict });
     if (n >= 400) { await batch.commit(); batch = db.batch(); n = 0; }
@@ -944,6 +951,7 @@ exports.setDecision = onCall(async (req) => {
     aiVerdict,
     verdict: forged ? "FORGED" : aiVerdict,
     flags: forged ? [hrForgedFlag(by, now), ...sysFlags] : sysFlags,
+    ...(c.createdAt ? { expiresAt: keepUntil(c.createdAt, forged ? "FORGED" : aiVerdict) } : {}),
   });
   return { ok: true, verdict: forged ? "FORGED" : aiVerdict };
 });

@@ -416,12 +416,12 @@
 
     <!-- Records -->
     <section id="t-logs" class="page hidden">
-      <div class="page-head"><h1>Records</h1><p>Every check from the last 30 days. Only admins can see this.</p></div>
+      <div class="page-head"><h1>Records</h1><p>Every check from the last 30 days (forged: 100 days). Only admins can see this.</p></div>
       <div class="stats" id="stats"></div>
       <div class="search"><svg class="i"><use href="#i-search"/></svg><input id="q" placeholder="Search employee, HR user, reference…" autocomplete="off"></div>
       <div class="selbar" id="sel-logs"></div>
       <div id="logs" class="records-grid"></div>
-      <p class="note">Records and images are deleted automatically 30 days after upload.</p>
+      <p class="note">Records and images are deleted automatically 30 days after upload. Forged certificates are kept for 100 days.</p>
     </section>
 
     <!-- History (HR users: own reports) -->
@@ -429,7 +429,7 @@
       <div class="page-head"><h1>My reports</h1><p>Certificates you checked in the last 30 days.</p></div>
       <div class="card hist-total"><div><b id="mine-total">0</b><span>documents checked</span></div><svg class="i"><use href="#i-history"/></svg></div>
       <div class="stats" id="mine-stats"></div>
-      <div class="notice"><svg class="i"><use href="#i-clock"/></svg><span>Reports and certificate images are deleted automatically <b>30 days</b> after upload.</span></div>
+      <div class="notice"><svg class="i"><use href="#i-clock"/></svg><span>Reports and certificate images are deleted automatically <b>30 days</b> after upload (forged ones after <b>100 days</b>).</span></div>
       <div class="search"><svg class="i"><use href="#i-search"/></svg><input id="mq" placeholder="Search employee name or ID, reference…" autocomplete="off"></div>
       <div class="selbar" id="sel-mine"></div>
       <div id="mine" class="records-grid"></div>

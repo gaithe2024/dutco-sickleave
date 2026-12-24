@@ -428,6 +428,7 @@ function runChecks(x, subject, dup, official, attested, vlink, qr) {
     for (const f of flags) if (SOFT.has(f.code)) { f.level = "info"; f.message = `Resolved by the official original: ${f.message}`; }
   }
 
+  for (const f of flags) if (f.code === "OFFICIAL_VERIFIED" && flags.some((g) => g.code === "BARCODE_DATE_MISMATCH")) { f.level = "info"; f.message = "The barcode and PIN exist on DHA's service, but they belong to a certificate from another date (see above)."; }
   // Forgery always wins. Otherwise a certificate that is not attested is rejected
   // until the employee attests it (company policy), whatever the other checks say.
   let verdict;
@@ -938,6 +939,7 @@ exports.reapplyRules = onCall({ timeoutSeconds: 120 }, async (req) => {
         if (bc && !bc.ok) flags.push(barcodeFlag(bc, ex.start, ex.end));
       }
     }
+    for (const f of flags) if (f.code === "OFFICIAL_VERIFIED" && flags.some((g) => g.code === "BARCODE_DATE_MISMATCH")) { f.level = "info"; f.message = "The barcode and PIN exist on DHA's service, but they belong to a certificate from another date (see above)."; }
     const sysFlags = flags.filter((f) => f.code !== "HR_FORGED");
     let aiVerdict;
     if (sysFlags.some((f) => f.level === "red")) aiVerdict = "FORGED";

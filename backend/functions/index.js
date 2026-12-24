@@ -292,6 +292,29 @@ function verificationLink(raw) {
   } catch { return null; }
 }
 
+// DHA barcode numbers are the moment the certificate was created (milliseconds since 1970).
+// A copy whose dates are far from that moment re-uses a barcode from another certificate.
+function barcodeDateCheck(isDha, barcode, issue, start, end) {
+  if (!isDha) return null;
+  const ref = String(barcode || "").replace(/\D/g, "");
+  if (!/^1[5-9]\d{11}$/.test(ref)) return null;
+  const ms = Number(ref);
+  if (ms < Date.parse("2019-01-01") || ms > Date.now() + DAY) return null;
+  const bday = new Date(ms + DUBAI_OFFSET_MS).toISOString().slice(0, 10);
+  const b = Date.parse(bday);
+  const t = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(String(iso || "")) ? Date.parse(iso) : NaN);
+  const I = t(issue), S = t(start), E = t(end);
+  if (isNaN(I) && isNaN(S)) return null;
+  const nearIssue = !isNaN(I) && Math.abs(I - b) <= 3 * DAY;
+  const inLeave = !isNaN(S) && b >= S - 3 * DAY && b <= (isNaN(E) ? S : E) + 3 * DAY;
+  return { ok: nearIssue || inLeave, bday, barcode: ref };
+}
+function barcodeFlag(bc, start, end) {
+  const f = (iso) => (iso ? String(iso).split("-").reverse().join("/") : "?");
+  const span = end && end !== start ? `${f(start)} – ${f(end)}` : f(start);
+  return { level: "red", code: "BARCODE_DATE_MISMATCH", message: `The DHA barcode number ${bc.barcode} was created on ${f(bc.bday)}, but this copy shows ${span}. The barcode belongs to a certificate from another date, so the dates on this copy were changed.` };
+}
+
 function runChecks(x, subject, dup, official, attested, vlink, qr) {
   const flags = [];
   const info = (code, msg) => flags.push({ level: "info", code, message: msg });
@@ -330,6 +353,12 @@ function runChecks(x, subject, dup, official, attested, vlink, qr) {
     } else if (orig && orig.status === "not_found") {
       amber("ORIGINAL_NOT_FOUND", `QR code points to ${L.host}, but the official site returned no document. Scan the QR code to confirm.`);
     } else info("QR_OFFICIAL", `QR code points to the official site ${L.host}. The original could not be opened automatically from here, so tap "Open original (QR)" to compare.`);
+  }
+
+  {
+    const isDha = (official && official.source === "DHA") || /DHA|DUBAI\s*HEALTH/i.test(String(x.issuing_authority || ""));
+    const bc = barcodeDateCheck(isDha, (official && official.barcode) || x.reference_number, x.issue_date, x.leave_start, x.leave_end);
+    if (bc && !bc.ok && !origMatch) flags.push(barcodeFlag(bc, x.leave_start, x.leave_end));
   }
 
   if (official) {
@@ -901,6 +930,14 @@ exports.reapplyRules = onCall({ timeoutSeconds: 120 }, async (req) => {
     if (flags.some((f) => f.level === "red")) verdict = "FORGED";
     else if (flags.some((f) => f.level === "purple")) verdict = "UNATTESTED";
     else verdict = flags.some((f) => f.level === "amber") ? "REVIEW" : "GENUINE";
+    {
+      const ex = c.extracted || {};
+      if (!flags.some((f) => f.code === "BARCODE_DATE_MISMATCH" || f.code === "OFFICIAL_ORIGINAL")) {
+        const isDha = (c.official && c.official.source === "DHA") || /DHA/i.test(String(ex.authority || ""));
+        const bc = barcodeDateCheck(isDha, (c.official && c.official.barcode) || ex.reference, ex.issueDate, ex.start, ex.end);
+        if (bc && !bc.ok) flags.push(barcodeFlag(bc, ex.start, ex.end));
+      }
+    }
     const sysFlags = flags.filter((f) => f.code !== "HR_FORGED");
     let aiVerdict;
     if (sysFlags.some((f) => f.level === "red")) aiVerdict = "FORGED";
